@@ -55,6 +55,10 @@ async function main(): Promise<void> {
   let openings = data.anime.filter((anime) => themeUrl(anime.id, 'opening')).length;
   let endings = data.anime.filter((anime) => themeUrl(anime.id, 'ending')).length;
 
+  app.get('/health', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
+
   app.get('/api/health', (_req, res) => {
     openings = data.anime.filter((anime) => themeUrl(anime.id, 'opening')).length;
     endings = data.anime.filter((anime) => themeUrl(anime.id, 'ending')).length;

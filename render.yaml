@@ -1,0 +1,14 @@
+# Free Node web service. Render sets PORT and terminates TLS.
+# Do not set NODE_ENV=production here: that would skip devDependencies
+# during install. The start script sets NODE_ENV itself.
+services:
+  - type: web
+    name: ascent-reel
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

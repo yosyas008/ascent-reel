@@ -17,7 +17,11 @@ npm run build
 npm start
 ```
 
-`npm start` serves the built client and the API on port 8787.
+`npm start` serves the built client and the API. The process reads `PORT` (8787 locally) and listens on `0.0.0.0`. `GET /health` returns 200.
+
+## Render
+
+`render.yaml` is a free Node web service. Connect the repo on Render and apply the blueprint. The build is `npm install --include=dev && npm run build` so Vite is installed even when Render sets `NODE_ENV=production`. The start command is `npm start`. Multiplayer connects to the same origin with `wss://` on HTTPS.
 
 ## What is in the box
 
