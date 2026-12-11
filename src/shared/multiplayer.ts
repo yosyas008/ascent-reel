@@ -24,6 +24,7 @@ export interface Secret {
   characterId?: number;
   promptId?: string;
   answers?: { name: string; aliases: string[]; points: number }[];
+  accept?: (anime: import('./types').Anime) => boolean;
   frameUrls: string[];
   audioUrl: string | null;
   year: number | null;

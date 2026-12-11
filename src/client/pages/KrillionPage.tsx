@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import type { KrillionScore, KrillionState } from '../../shared/api';
 import { CATEGORIES, KRILLION_SECONDS, TIERS, ZONES } from '../../shared/krillion';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
-import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
 import { KrillionPersonalReveal, TIER_COLOR } from '../components/KrillionReveal';
+import { OceanDive } from '../components/OceanDive';
+import { DiveMenu } from '../components/DiveMenu';
 import { recordDaily } from '../stats';
 
-const RULER_MAX = 7000;
 const CLOCK = KRILLION_SECONDS;
-const RULER_TICKS = [0, 1000, 1400, 2000, 2400, 3000, 3400, 4000, 5000, 5200, 6000, 7000];
 
 function useSeconds(deadline: number | null): number | null {
   const [now, setNow] = useState(Date.now());
@@ -32,6 +30,11 @@ export function KrillionPage() {
   const [echo, setEcho] = useState('');
   const [landed, setLanded] = useState<KrillionScore | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  const [beat, setBeat] = useState<'play' | 'fly' | 'sink' | 'verdict'>('play');
+  const [sinkToken, setSinkToken] = useState(0);
+  const [sinkPoints, setSinkPoints] = useState(0);
+  const [cameraTarget, setCameraTarget] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const seconds = useSeconds(state?.deadline ?? null);
   const autoLocked = useRef('');
   const landedKey = useRef('');
@@ -40,6 +43,8 @@ export function KrillionPage() {
   const sessionRef = useRef<string | null>(null);
   const overRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pending = useRef<KrillionScore | null>(null);
+  const plan = useRef<'score' | 'miss' | null>(null);
   sessionRef.current = state?.sessionId ?? null;
   overRef.current = Boolean(state?.over);
 
@@ -62,6 +67,9 @@ export function KrillionPage() {
       overRef.current = next.over;
       setLanded(null);
       setTimedOut(false);
+      setBeat('play');
+      pending.current = null;
+      plan.current = null;
       setEcho('');
       setText('');
       setState(next);
@@ -77,11 +85,11 @@ export function KrillionPage() {
     const key = `${state.sessionId}:${state.index}`;
     if (autoLocked.current === key) return;
     autoLocked.current = key;
-    setTimedOut(true);
-    lockTimer.current = window.setTimeout(() => {
-      setTimedOut(false);
-      void advance();
-    }, 900);
+    plan.current = 'miss';
+    pending.current = null;
+    setBeat('sink');
+    setSinkPoints(0);
+    setSinkToken((value) => value + 1);
   }, [seconds, state, landed]);
 
   useEffect(() => {
@@ -89,12 +97,18 @@ export function KrillionPage() {
     const key = `${state.sessionId}:${state.tick}`;
     if (landedKey.current === key) return;
     landedKey.current = key;
-    setLanded(state.last.answer);
+    pending.current = state.last.answer;
+    plan.current = 'score';
     setEcho('');
+    setBeat('fly');
     if (lockTimer.current) window.clearTimeout(lockTimer.current);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     lockTimer.current = window.setTimeout(() => {
-      void advance();
-    }, 1600);
+      setBeat('sink');
+      setSinkPoints(state.last?.answer?.points ?? 0);
+      setCameraTarget(state.totalMeters);
+      setSinkToken((value) => value + 1);
+    }, reduced ? 0 : 280);
   }, [state]);
 
   useEffect(() => {
@@ -117,6 +131,11 @@ export function KrillionPage() {
     setEcho('');
     setLanded(null);
     setTimedOut(false);
+    setBeat('play');
+    setCameraTarget(0);
+    setSinkToken(0);
+    pending.current = null;
+    plan.current = null;
     autoLocked.current = '';
     landedKey.current = '';
     try {
@@ -127,8 +146,22 @@ export function KrillionPage() {
     }
   }
 
+  function onArrive() {
+    if (plan.current === 'score' && pending.current) {
+      setLanded(pending.current);
+      setBeat('verdict');
+      plan.current = null;
+      lockTimer.current = window.setTimeout(() => void advance(), 2200);
+    } else if (plan.current === 'miss') {
+      setTimedOut(true);
+      setBeat('verdict');
+      plan.current = null;
+      lockTimer.current = window.setTimeout(() => void advance(), 1500);
+    }
+  }
+
   async function submit(value = text) {
-    if (!state || state.over || landed) return;
+    if (!state || state.over || landed || beat !== 'play') return;
     const guess = value.trim();
     if (!guess) return;
     try {
@@ -158,35 +191,34 @@ export function KrillionPage() {
       data-zone={zone.id}
     >
       <div className={`ds-edge ${hot ? 'danger' : ''}`} aria-hidden="true" />
-      <div className="ds-sea" aria-hidden="true">
-        <DiveBubbles fast={Boolean(landed)} />
-        <div className="ds-waterline" />
-        {!state && (
-          <div className="ds-boat">
-            <i />
-          </div>
-        )}
-      </div>
-      <div className="ds-scan" aria-hidden="true" />
-      <Link className="ds-menu" to="/">
+      {!(state && !state.over) && (
+        <div className="ds-sea" aria-hidden="true">
+          <div className="ds-waterline" />
+          {!state && (
+            <div className="ds-boat">
+              <i />
+            </div>
+          )}
+        </div>
+      )}
+      {state && !state.over && (
+        <OceanDive
+          targetDepth={cameraTarget}
+          points={sinkPoints}
+          sinkToken={sinkToken}
+          verdict={beat === 'verdict'}
+          onArrive={onArrive}
+        />
+      )}
+      <button type="button" className="ds-menu" onClick={() => setMenuOpen(true)}>
         Menu
-      </Link>
-      <div className="ds-ruler" aria-hidden="true">
-        {RULER_TICKS.map((tick) => (
-          <span key={tick} className="ds-tick" style={{ top: tick === 0 ? '12px' : `${(tick / RULER_MAX) * 100}%` }}>
-            {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
-          </span>
-        ))}
-        <span className={`ds-you ${landed ? 'arrive' : ''}`} style={{ top: `calc(${Math.min(1, meters / RULER_MAX)} * (100% - 22px))` }}>
-          YOU
-        </span>
-      </div>
+      </button>
+      <DiveMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
       {state && (
         <header className="ds-hud">
           <div className="ds-pod">
-            <span className="label">Depth</span>
-            <DepthReadout meters={meters} testId="krillion-meters" />
-            <span className="zone">{zone.label}</span>
+            <span className="label">Zone</span>
+            <strong className="ds-score-num">{zone.label}</strong>
           </div>
           <div className="ds-progress">
             <div className="ds-dots" aria-label="Prompts">
@@ -209,7 +241,7 @@ export function KrillionPage() {
         {!state && (
           <div className="ds-intro">
             <h1 className="ds-title">
-              {'Krillion'.split('').map((letter, index) => (
+              {'Anillion'.split('').map((letter, index) => (
                 <span key={letter + index} style={{ animationDelay: `${index * 0.12}s` }}>
                   {letter}
                 </span>
@@ -263,7 +295,7 @@ export function KrillionPage() {
           </div>
         )}
         {error && <p className="warn ds-warn">{error}</p>}
-        {state && !state.over && (landed || timedOut) && (
+        {state && !state.over && beat === 'verdict' && (landed || timedOut) && (
           <KrillionPersonalReveal
             tierId={landed?.tier ?? 'miss'}
             tierLabel={landed ? landed.tierLabel : 'No catch'}
@@ -278,10 +310,10 @@ export function KrillionPage() {
             }
           />
         )}
-        {state && !state.over && state.prompt && !landed && !timedOut && (
+        {state && !state.over && state.prompt && (beat === 'play' || beat === 'fly') && (
           <form
             key={state.prompt.id}
-            className={shake ? 'ds-card shake' : 'ds-card'}
+            className={`${shake ? 'ds-card shake' : 'ds-card'}${beat === 'fly' ? ' ds-card-out' : ''}`}
             data-testid="shake"
             onSubmit={(event) => {
               event.preventDefault();
@@ -323,7 +355,7 @@ export function KrillionPage() {
                 type="button"
                 onClick={() =>
                   copyText(
-                    `Ascent Reel · Krillion ${state.mode}\n${state.totalMeters}m · ${state.zone.label}\n${state.results
+                    `Ascent Reel · Anillion ${state.mode}\n${state.totalMeters}m · ${state.zone.label}\n${state.results
                       .map((result) => result.tierLabel || '—')
                       .join(', ')}`,
                   )

@@ -114,6 +114,8 @@ export interface KrillionPrompt {
   prompt: string;
   hint: string;
   answers: KrillionAnswer[];
+  /** Server-only predicate. Not sent to the browser. */
+  accept?: (anime: Anime) => boolean;
 }
 
 export interface KrillionPromptPublic {

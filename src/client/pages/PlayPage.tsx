@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { CATEGORIES, tierForPoints } from '../../shared/krillion';
 import type { PublicState, RoomSettings } from '../../shared/multiplayer';
 import { AnidleBoard } from '../components/AnidleBoard';
-import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
+import { DepthReadout } from '../components/DepthReadout';
+import { OceanDive } from '../components/OceanDive';
 import { KrillionPartyBoard, KrillionPersonalReveal, KrillionStandings } from '../components/KrillionReveal';
 import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
@@ -11,9 +12,9 @@ import { SearchBox } from '../components/SearchBox';
 import { clearRoomState, holdRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
 
 const MODES: { id: RoomSettings['mode']; label: string }[] = [
-  { id: 'anidle-easy', label: 'Anidle Easy' },
-  { id: 'anidle-hard', label: 'Anidle Hard' },
-  { id: 'krillion', label: 'Krillion' },
+  { id: 'anidle-easy', label: 'Animedle Easy' },
+  { id: 'anidle-hard', label: 'Animedle Hard' },
+  { id: 'krillion', label: 'Anillion' },
   { id: 'screenshot', label: 'Guess the Anime' },
   { id: 'character', label: 'Guess the Characters' },
   { id: 'opening', label: 'Guess the Opening' },
@@ -53,6 +54,9 @@ export function PlayPage() {
   const lockedNonce = useRef(-1);
   const pulseMarks = useRef<Record<string, string>>({});
   const [pulseId, setPulseId] = useState<string | null>(null);
+  const [sinkToken, setSinkToken] = useState(0);
+  const [sinkReady, setSinkReady] = useState(true);
+  const sunkDepth = useRef(0);
   nameRef.current = name;
   const seconds = useSeconds(state?.deadline ?? null);
 
@@ -120,6 +124,16 @@ export function PlayPage() {
     joined.current = true;
     sendRoom({ type: 'join', code: joinCode, name: name || 'Guest' });
   }
+
+  const liveDepth = state?.players.find((player) => player.id === state.youId)?.score ?? 0;
+  useEffect(() => {
+    if (!state || state.settings.mode !== 'krillion') return;
+    if (liveDepth > sunkDepth.current) {
+      sunkDepth.current = liveDepth;
+      setSinkReady(false);
+      setSinkToken((value) => value + 1);
+    }
+  }, [liveDepth, state]);
 
   if (!state) {
     return (
@@ -279,10 +293,14 @@ export function PlayPage() {
         {(playing || state.phase === 'reveal' || state.phase === 'finished') && krillion && (
           <div className={`ds-root ds-embed ${matched ? 'ds-diving' : ''} ${hot ? 'ds-hot' : ''}`} data-phase={matched ? 'feedback' : 'answering'}>
             <div className={`ds-edge ${hot ? 'danger' : ''}`} aria-hidden="true" />
-            <div className="ds-sea" aria-hidden="true">
-              <DiveBubbles fast={matched} />
-              <div className="ds-waterline" />
-            </div>
+            <OceanDive
+              targetDepth={depth}
+              points={state.you.krillionPoints}
+              sinkToken={sinkToken}
+              verdict={(state.phase === 'reveal' || state.phase === 'finished' || matched) && sinkReady}
+              peers={state.players.map((player) => ({ id: player.id, depth: player.score, color: player.color, name: player.name, mine: player.id === state.youId }))}
+              onArrive={() => setSinkReady(true)}
+            />
             <div className="ds-scan" aria-hidden="true" />
             <div className="ds-ruler" aria-hidden="true">
               {RULER_TICKS.map((tick) => (
@@ -315,7 +333,7 @@ export function PlayPage() {
               </div>
             </header>
             <div className="ds-stage">
-              {state.phase === 'finished' ? (
+              {state.phase === 'finished' && sinkReady ? (
                 <KrillionStandings
                   players={state.players}
                   youId={state.youId}
@@ -339,7 +357,7 @@ export function PlayPage() {
                     </>
                   }
                 />
-              ) : state.phase === 'reveal' ? (
+              ) : state.phase === 'reveal' && sinkReady ? (
                 <KrillionPartyBoard
                   youName={state.you.krillionName}
                   youTier={tier.label}
@@ -354,7 +372,7 @@ export function PlayPage() {
                     ) : null
                   }
                 />
-              ) : matched && state.you.krillionName ? (
+              ) : matched && !sinkReady ? null : matched && state.you.krillionName ? (
                 <KrillionPersonalReveal
                   tierId={tier.id}
                   tierLabel={tier.label}

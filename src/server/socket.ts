@@ -12,7 +12,8 @@ import {
 } from '../shared/anidle';
 import { CLASSIC_GUESS_LIMIT, classicHints, revealStep, sceneStill } from '../shared/classic';
 import { pickRandomPrompts } from '../shared/daily';
-import { evaluateAnswer, tierForPoints } from '../shared/krillion';
+import { tierForPoints } from '../shared/krillion';
+import { resolveKrillionGuess } from './krillionResolve';
 import {
   RoomBook,
   type Presentation,
@@ -103,6 +104,7 @@ export function attachSocket(server: Server, arcade: Arcade): RoomBook {
         sublabel: prompt.category,
         promptId: prompt.id,
         answers: prompt.answers,
+        accept: prompt.accept,
         frameUrls: [],
         audioUrl: null,
         year: null,
@@ -375,7 +377,7 @@ async function judge(arcade: Arcade, book: RoomBook, code: string, playerId: str
           tierLabel: tierForPoints(state.you.krillionPoints).label,
         }
       : null;
-    const result = evaluateAnswer(text, secret.answers ?? [], already);
+    const result = await resolveKrillionGuess(text, secret.answers ?? [], secret.accept, arcade.data.krillion, already);
     if (result.reason === 'duplicate') return { label: result.answer?.name || text, correct: false, duplicate: true, now };
     if (result.reason === 'weaker') return { label: text, correct: false, weaker: true, meters: result.answer?.meters, now };
     if (result.matched && result.answer) {

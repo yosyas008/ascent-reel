@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { utcDate } from '../../shared/text';
+import { DiveMenu } from './DiveMenu';
 import { loadStats } from '../stats';
 
 const LINKS = [
@@ -8,8 +9,8 @@ const LINKS = [
   { to: '/classic/character', label: 'Guess The Characters', icon: 'face', match: '/classic/character' },
   { to: '/classic/opening', label: 'Guess The Opening', icon: 'note', match: '/classic/opening' },
   { to: '/classic/ending', label: 'Guess The Ending', icon: 'end', match: '/classic/ending' },
-  { to: '/anidle/daily', label: 'Anidle', icon: 'grid', match: '/anidle' },
-  { to: '/krillion', label: 'Krillion', icon: 'dive', match: '/krillion' },
+  { to: '/anidle/daily', label: 'Animedle', icon: 'grid', match: '/anidle' },
+  { to: '/krillion', label: 'Anillion', icon: 'dive', match: '/krillion' },
   { to: '/play', label: 'Multiplayer', icon: 'people', match: '/play' },
 ] as const;
 
@@ -119,7 +120,7 @@ export function Shell() {
             Stats
           </NavLink>
           <p className="today-score">
-            Daily Anidle
+            Daily Animedle
             <strong>{playedToday ? 'Played today' : 'Not played today'}</strong>
           </p>
           <p className="streak-note">
@@ -131,6 +132,7 @@ export function Shell() {
         <main className={play ? 'game-column game-fill' : 'game-column'}>
           <Outlet />
         </main>
+        <DiveMenu open={open} onClose={() => setOpen(false)} />
         {!play && <footer className="footer-note">
           © {new Date().getFullYear()} Ascent Reel · Unofficial fan arcade. Catalog from AniList. Theme audio from the AnimeThemes CDN when a track is published there.
         </footer>}

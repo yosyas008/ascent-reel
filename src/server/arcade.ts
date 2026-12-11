@@ -13,7 +13,8 @@ import {
 } from '../shared/anidle';
 import { CLASSIC_GUESS_LIMIT, classicHints, revealStep, sceneStill, type ClassicMode, type ClassicVariant } from '../shared/classic';
 import { pickDailyPrompts, pickFromPool, pickRandomPrompts } from '../shared/daily';
-import { categoryLabel, evaluateAnswer, rarerAnswers, zoneForMeters, type ScoredAnswer } from '../shared/krillion';
+import { categoryLabel, rarerAnswers, zoneForMeters, type ScoredAnswer } from '../shared/krillion';
+import { resolveKrillionGuess } from './krillionResolve';
 import { rankSearch } from '../shared/search';
 import { displayTitle, utcDate } from '../shared/text';
 import type { AnidleAnime, AnidleMode, Anime, Character, KnownFacets, KrillionPrompt, Ranges, Season } from '../shared/types';
@@ -403,12 +404,12 @@ export function createArcade(data: Dataset) {
       return krillionView(session);
     },
 
-    submitKrillion(sessionId: string, text: string): KrillionState {
+    async submitKrillion(sessionId: string, text: string): Promise<KrillionState> {
       const session = requireKrillion(sessionId);
       if (session.over) return krillionView(session);
       if (!session.untimed && session.deadline && Date.now() > session.deadline + 1500) return finishPrompt(session);
       const prompt = session.prompts[session.index];
-      const result = evaluateAnswer(text, prompt.answers, session.best);
+      const result = await resolveKrillionGuess(text, prompt.answers, prompt.accept, data.krillion, session.best);
       session.tick += 1;
       session.last = {
         matched: result.matched,

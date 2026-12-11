@@ -75,6 +75,35 @@ a { color: inherit; }
   text-decoration: none;
   letter-spacing: 0.5px;
 }
+.dive-menu { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.dive-menu.on { pointer-events: auto; }
+.dive-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(2, 6, 16, 0.55);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.dive-menu.on .dive-menu-backdrop { opacity: 1; }
+.dive-menu-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(280px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 0 24px;
+  background: #10141c;
+  border-right: 1px solid #243044;
+  transform: translateX(-100%);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dive-menu.on .dive-menu-panel { transform: translateX(0); }
+.dive-menu-panel .brand-word { padding: 0 16px 8px; }
 .menu-button {
   display: none;
   height: 36px;
@@ -159,6 +188,20 @@ a { color: inherit; }
   font-size: 13px;
   font-weight: 700;
 }
+.hub { width: min(1120px, 100%); margin: 0 auto; }
+.hub-hero { padding: 8px 0 18px; }
+.hub-hero .page-title { text-shadow: 0 0 24px rgba(59, 130, 246, 0.45); }
+.hub-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.hub-pill { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(59, 130, 246, 0.14); color: #dbeafe; border: 1px solid rgba(96, 165, 250, 0.35); font-size: 13px; font-weight: 700; }
+.hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.hub-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 148px; padding: 16px 16px 18px; border-radius: 12px; text-decoration: none; background: linear-gradient(180deg, #1a2740 0%, #141414 58%); border: 1px solid rgba(96, 165, 250, 0.18); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22); overflow: hidden; }
+.hub-card h2 { margin: 8px 0 0; font-size: 22px; }
+.hub-card p { margin: 0; color: #b7c3d6; font-size: 15px; }
+.hub-badge { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #60a5fa, #2563eb); box-shadow: 0 0 16px rgba(59, 130, 246, 0.45); }
+.hub-card.tone-cyan .hub-badge { background: linear-gradient(135deg, #67e8f9, #0284c7); }
+.hub-card.tone-indigo .hub-badge { background: linear-gradient(135deg, #a5b4fc, #4338ca); }
+.hub-tag { position: absolute; top: 16px; right: 14px; color: #93c5fd; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.hub-card:hover { transform: translateY(-4px); border-color: rgba(96, 165, 250, 0.55); box-shadow: 0 16px 32px rgba(15, 23, 42, 0.45); }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
 .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .mode-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -581,6 +624,54 @@ h1 { font-family: var(--display); font-weight: 400; letter-spacing: 0.03em; text
   background:
     linear-gradient(#0d1e38 0%, #0a1729 21%, #0c1a2f 25%, #071223 33%, #050c18 55%, #030710 78%, #020409 100%);
 }
+.ds-root:has(.ocean-dive) .ds-ruler { visibility: hidden; }
+.ocean-dive { position: absolute; inset: 0; overflow: hidden; }
+.ocean-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ocean-dim, .ocean-scan { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 320ms linear; }
+.ocean-dim { background: #02060c; }
+.ocean-scan { background: repeating-linear-gradient(0deg, #0000 0 2px, #e8f1ff 2px 3px); }
+.ocean-dive.verdict .ocean-dim { opacity: 0.36; }
+.ocean-dive.verdict .ocean-scan { opacity: 0.22; }
+.ocean-landmarks, .ocean-gauge { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.ocean-landmarks { left: 18px; width: 92px; }
+.ocean-gauge { right: 16px; width: 88px; }
+.ocean-landmarks span, .ocean-gauge span, .ocean-gauge b {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  color: #d5e4f4;
+  font-size: 14px;
+  white-space: nowrap;
+  text-shadow: -1px 0 #041018, 1px 0 #041018, 0 -1px #041018, 0 1px #041018;
+}
+.ocean-you {
+  position: absolute;
+  top: 38%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--primary-bright);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-shadow: 0 0 10px #60a5fa;
+}
+.ocean-pill {
+  position: absolute;
+  z-index: 6;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 120px;
+  padding: 6px 12px 8px;
+  text-align: center;
+  background: #101d33eb;
+  box-shadow: 0 0 0 2px #060d1a, 0 0 0 4px #1b3050;
+}
+.ocean-pill span { display: block; color: var(--drift); letter-spacing: 0.18em; font-size: 13px; text-transform: uppercase; }
+.ocean-pill strong { color: var(--cyan); font-size: 28px; font-weight: 400; }
+.ocean-stage { position: absolute; z-index: 5; left: 50%; top: 18%; transform: translateX(-50%); width: min(640px, calc(100% - 200px)); }
+.ds-card-out { animation: ds-card-out 280ms ease-in forwards; pointer-events: none; }
+@keyframes ds-card-out { to { opacity: 0; transform: translateY(-40px) scale(0.82); } }
 .ds-waterline {
   position: absolute;
   left: 0;
@@ -1004,10 +1095,9 @@ button.solid:active, .ds-dive-btn:active { transform: translateY(1px); }
   .shell { flex-direction: column; }
   .drawer { width: 100%; height: auto; position: sticky; z-index: 30; flex-basis: auto; }
   .menu-button { display: inline-flex; }
-  .nav-list, .nav-foot { display: none; }
-  .nav-open .nav-list, .nav-open .nav-foot { display: flex; }
+  .drawer .nav-list, .drawer .nav-foot { display: none; }
   .nav-foot { flex-direction: column; }
-  .home-grid, .page-head, .match, .result-card, .reveal { grid-template-columns: 1fr; }
+  .home-grid, .hub-grid, .page-head, .match, .result-card, .reveal { grid-template-columns: 1fr; }
   .game-column, .footer-note { width: min(100% - 24px, 976px); }
   .game-fill { width: 100%; padding: 0; }
   .mode-grid, .mode-grid.cols-3 { grid-template-columns: 1fr; }

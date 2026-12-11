@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { isAnidleAnime } from '../shared/anidle';
 import { CATEGORIES } from '../shared/krillion';
 import { buildCatalogPrompts } from '../shared/promptCatalog';
@@ -21,6 +22,7 @@ export interface Dataset {
   screens: Anime[];
   characters: CharacterRef[];
   prompts: KrillionPrompt[];
+  krillion: Anime[];
   categories: { id: string; label: string }[];
 }
 
@@ -30,6 +32,10 @@ export function projectRoot(): string {
 
 export async function loadDataset(root = projectRoot()): Promise<Dataset> {
   const anime = JSON.parse(readFileSync(path.join(root, 'data/anime.json'), 'utf8')) as Anime[];
+  const indexPath = path.join(root, 'data/krillion-index.json.gz');
+  const krillion = existsSync(indexPath)
+    ? (JSON.parse(gunzipSync(readFileSync(indexPath)).toString()) as Anime[])
+    : anime;
   const bank = { prompts: buildCatalogPrompts(anime) };
   const byId = new Map(anime.map((item) => [item.id, item]));
   const eligible = anime.filter(isAnidleAnime).sort((a, b) => b.favourites - a.favourites);
@@ -51,6 +57,7 @@ export async function loadDataset(root = projectRoot()): Promise<Dataset> {
     screens: [...anime].filter((item) => item.cover || item.banner).sort((a, b) => b.favourites - a.favourites),
     characters,
     prompts: bank.prompts,
+    krillion,
     categories: CATEGORIES.map((category) => ({ id: category.id, label: category.label })),
   };
 }

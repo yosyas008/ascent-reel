@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { pickDailyPrompts } from '../src/shared/daily';
+import { buildCatalogPrompts } from '../src/shared/promptCatalog';
+import type { Anime, KrillionPrompt } from '../src/shared/types';
 import {
   MAX_PROMPT_METERS,
   MAX_RUN_METERS,
   evaluateAnswer,
+  matchCatalog,
   metersForPoints,
   rarerAnswers,
   tierForPoints,
   zoneForMeters,
 } from '../src/shared/krillion';
-import type { KrillionPrompt } from '../src/shared/types';
 
 const prompt: KrillionPrompt = {
   id: 'demo',
@@ -97,6 +100,20 @@ describe('krillion rarity scoring', () => {
     expect(zoneForMeters(3400).label).toBe('Abyssal Zone');
     expect(zoneForMeters(5200).label).toBe('Hadal Trench');
     expect(zoneForMeters(7000).id).toBe('hadal');
+  });
+
+  it('accepts Monster on a psychological prompt from the full catalog', () => {
+    const anime = JSON.parse(readFileSync(new URL('../data/anime.json', import.meta.url), 'utf8')) as Anime[];
+    const prompt = buildCatalogPrompts(anime).find((item) => item.id === 'seinen-psych');
+    expect(prompt?.accept).toBeTypeOf('function');
+    const hit = matchCatalog('monster', anime, prompt!.accept!, null);
+    expect(hit.matched).toBe(true);
+    expect(hit.answer?.name.toLowerCase()).toContain('monster');
+    const death = matchCatalog('death note', anime, prompt!.accept!, null);
+    const deep = matchCatalog('ergo proxy', anime, prompt!.accept!, null);
+    expect(death.answer && deep.answer && deep.answer.meters).toBeGreaterThan(death.answer!.meters);
+    expect(matchCatalog('aot', anime, () => true, null).answer?.name.toLowerCase()).toContain('titan');
+    expect(matchCatalog('steins gate', anime, () => true, null).matched).toBe(true);
   });
 
   it('lists answers that would have climbed higher', () => {

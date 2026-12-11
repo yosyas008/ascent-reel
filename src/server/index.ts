@@ -193,7 +193,7 @@ async function main(): Promise<void> {
   app.post(
     '/api/krillion/submit',
     asyncRoute(async (req, res) => {
-      res.json(arcade.submitKrillion(String(req.body?.sessionId || ''), String(req.body?.text || '')));
+      res.json(await arcade.submitKrillion(String(req.body?.sessionId || ''), String(req.body?.text || '')));
     }),
   );
   app.post(

@@ -62,7 +62,7 @@ function charAnswer(character: Character, points: number, used: Set<string>): Kr
   return { name, aliases, points };
 }
 
-function fromShows(id: string, category: CategoryId, prompt: string, hint: string, pool: Anime[]): KrillionPrompt | null {
+function fromShows(id: string, category: CategoryId, prompt: string, hint: string, pool: Anime[], pred?: (anime: Anime) => boolean): KrillionPrompt | null {
   const unique = new Map<number, Anime>();
   for (const anime of [...pool].sort((a, b) => b.favourites - a.favourites)) unique.set(anime.id, anime);
   const list = spread([...unique.values()]);
@@ -74,7 +74,7 @@ function fromShows(id: string, category: CategoryId, prompt: string, hint: strin
   if (answers.length < 6) return null;
   const points = answers.map((answer) => answer.points);
   if (Math.max(...points) - Math.min(...points) < 18) return null;
-  return { id, category, prompt, hint, answers };
+  return { id, category, prompt, hint, answers, accept: pred };
 }
 
 function fromChars(
@@ -131,13 +131,13 @@ export function buildCatalogPrompts(anime: Anime[]): KrillionPrompt[] {
     if (prompt) prompts.push(prompt);
   };
   const shows = (id: string, category: CategoryId, prompt: string, hint: string, pred: (anime: Anime) => boolean) =>
-    push(fromShows(id, category, prompt, hint, anime.filter(pred)));
+    push(fromShows(id, category, prompt, hint, anime.filter(pred), pred));
   const cast = (id: string, category: CategoryId, prompt: string, hint: string, pred: (anime: Anime) => boolean) =>
     push(fromChars(id, category, prompt, hint, leads(anime, pred)));
 
   const shounen = (item: Anime) => hasTag(item, 'Shounen');
   shows('shonen-all', 'shonen', 'Name a shounen anime.', 'Battle series aimed at a teen audience. The obvious hits score the least.', shounen);
-  shows('shonen-90s', 'shonen', 'Name a shounen anime from the 1990s.', 'It premiered before 2000.', (item) => shounen(item) && (item.year ?? 9999) < 2000);
+  shows('shonen-90s', 'shonen', 'Name a 90s anime classic.', 'A shounen that premiered before 2000.', (item) => shounen(item) && (item.year ?? 9999) >= 1990 && (item.year ?? 9999) < 2000);
   shows('shonen-modern', 'shonen', 'Name a shounen anime from 2015 or later.', 'Newer cour, still a shounen fight or adventure.', (item) => shounen(item) && (item.year ?? 0) >= 2015);
   shows('shonen-school', 'shonen', 'Name a shounen anime set at a school.', 'The classroom, academy, or campus is part of the show.', (item) => shounen(item) && hasTag(item, 'School'));
   shows('shonen-sword', 'shonen', 'Name a shounen anime built around swordplay.', 'Blades, not just fists.', (item) => shounen(item) && hasTag(item, 'Swordplay'));
@@ -176,12 +176,12 @@ export function buildCatalogPrompts(anime: Anime[]): KrillionPrompt[] {
 
   shows('ghibli-films', 'ghibli', 'Name a Studio Ghibli film.', 'Only Ghibli. Every film in the catalog counts.', (item) => studio(item, /ghibli/i));
   cast('ghibli-cast', 'ghibli', 'Name a character from a Studio Ghibli film.', 'Leads and companions from the Ghibli films here.', (item) => studio(item, /ghibli/i));
-  shows('ghibli-movies', 'ghibli', 'Name an anime film.', 'Any movie in the catalog, Ghibli or not.', (item) => item.format === 'MOVIE');
+  shows('ghibli-movies', 'ghibli', 'Name an anime movie.', 'Any feature in the catalog, Ghibli or not.', (item) => item.format === 'MOVIE');
   shows('ghibli-fantasy-films', 'ghibli', 'Name a fantasy anime film.', 'A movie, and fantasy is one of the genres.', (item) => item.format === 'MOVIE' && hasGenre(item, 'Fantasy'));
   shows('ghibli-old-films', 'ghibli', 'Name an anime film from before 2010.', 'Older features.', (item) => item.format === 'MOVIE' && (item.year ?? 9999) < 2010);
   shows('ghibli-kyoani', 'ghibli', 'Name a Kyoto Animation series or film.', 'TV or movie, as long as it is KyoAni.', (item) => studio(item, /kyoto animation/i));
 
-  shows('isekai-all', 'isekai', 'Name an isekai anime.', 'The lead is dropped into another world.', (item) => hasTag(item, 'Isekai'));
+  shows('isekai-all', 'isekai', 'Name an isekai anime.', 'The lead is dropped into another world.', (item) => hasTag(item, 'Isekai') || hasGenre(item, 'Isekai'));
   shows('isekai-recent', 'isekai', 'Name an isekai from 2018 or later.', 'The recent wave.', (item) => hasTag(item, 'Isekai') && (item.year ?? 0) >= 2018);
   shows('isekai-comedy', 'isekai', 'Name an isekai that is also a comedy.', 'Another world, played for laughs.', (item) => hasTag(item, 'Isekai') && hasGenre(item, 'Comedy'));
   shows('isekai-fantasy', 'isekai', 'Name a fantasy anime that is not an isekai.', 'Magic or another realm, but the lead already belongs there.', (item) => hasGenre(item, 'Fantasy') && !hasTag(item, 'Isekai'));
@@ -191,12 +191,12 @@ export function buildCatalogPrompts(anime: Anime[]): KrillionPrompt[] {
   shows('romance-all', 'romance', 'Name a romance anime.', 'The relationship is the point of the show.', (item) => hasGenre(item, 'Romance'));
   shows('romance-comedy', 'romance', 'Name a romantic comedy.', 'Romance and comedy, both listed.', (item) => hasGenre(item, 'Romance') && hasGenre(item, 'Comedy'));
   shows('romance-school', 'romance', 'Name a school romance.', 'Romance, and the story sits at a school.', (item) => hasGenre(item, 'Romance') && hasTag(item, 'School'));
-  shows('romance-slice', 'romance', 'Name a slice-of-life anime.', 'Quiet days, clubs, seasons, or a town. Not a battle show.', (item) => hasGenre(item, 'Slice of Life') && !hasGenre(item, 'Action'));
+  shows('romance-slice', 'romance', 'Name a slice-of-life anime.', 'Quiet days, clubs, seasons, or a town.', (item) => hasGenre(item, 'Slice of Life'));
   cast('romance-leads', 'romance', 'Name the lead of a romance anime.', 'The person the love story follows.', (item) => hasGenre(item, 'Romance'));
   shows('romance-recent', 'romance', 'Name a romance from 2016 or later.', 'A newer courtship.', (item) => hasGenre(item, 'Romance') && (item.year ?? 0) >= 2016);
 
   shows('seinen-tag', 'seinen', 'Name a seinen anime.', 'Tagged seinen in the catalog.', (item) => hasTag(item, 'Seinen'));
-  shows('seinen-psych', 'seinen', 'Name a psychological anime.', 'The mind game is the genre.', (item) => hasGenre(item, 'Psychological'));
+  shows('seinen-psych', 'seinen', 'Name a psychological anime.', 'The mind game is the point. Thriller, mystery, or a slow unravel.', (item) => hasGenre(item, 'Psychological') || hasTag(item, 'Psychological'));
   shows('seinen-mystery', 'seinen', 'Name a mystery anime.', 'A case, a secret, or a puzzle.', (item) => hasGenre(item, 'Mystery'));
   shows('seinen-thriller', 'seinen', 'Name a thriller or horror anime.', 'Either genre counts.', (item) => hasGenre(item, 'Thriller') || hasGenre(item, 'Horror'));
   shows('seinen-classic', 'seinen', 'Name an anime that premiered before 2005.', 'A real classic, any genre.', (item) => (item.year ?? 9999) < 2005);
@@ -204,7 +204,7 @@ export function buildCatalogPrompts(anime: Anime[]): KrillionPrompt[] {
 
   shows('villain-anti', 'villains', 'Name an anime about an anti-hero.', 'The catalog tags it Anti-Hero.', (item) => hasTag(item, 'Anti-Hero'));
   shows('villain-demons', 'villains', 'Name an anime where demons are part of the premise.', 'Demons tag.', (item) => hasTag(item, 'Demons'));
-  shows('villain-revenge', 'villains', 'Name an anime driven by revenge.', 'Revenge is a listed tag.', (item) => hasTag(item, 'Revenge'));
+  shows('villain-revenge', 'villains', 'Name a revenge anime.', 'Revenge is the engine of the story.', (item) => hasTag(item, 'Revenge') || hasGenre(item, 'Revenge'));
   shows('villain-horror', 'villains', 'Name a horror anime.', 'Horror genre.', (item) => hasGenre(item, 'Horror'));
   shows('villain-gore', 'villains', 'Name an anime the catalog tags as gore.', 'Not just action. Gore specifically.', (item) => hasTag(item, 'Gore'));
   cast('villain-leads', 'villains', 'Name a lead from an anti-hero, demon, or revenge series.', 'Main character of one of those shows.', (item) => hasTag(item, 'Anti-Hero') || hasTag(item, 'Demons') || hasTag(item, 'Revenge'));
@@ -212,14 +212,14 @@ export function buildCatalogPrompts(anime: Anime[]): KrillionPrompt[] {
   shows('craft-mappa', 'craft', 'Name a MAPPA anime.', 'Studio credit: MAPPA.', (item) => studio(item, /^mappa$/i));
   shows('craft-bones', 'craft', 'Name a Bones anime.', 'Studio credit: Bones.', (item) => studio(item, /^bones$/i));
   shows('craft-kyoani', 'craft', 'Name a Kyoto Animation anime.', 'Studio credit: Kyoto Animation.', (item) => studio(item, /kyoto animation/i));
-  shows('craft-madhouse', 'craft', 'Name a MADHOUSE anime.', 'Studio credit: MADHOUSE.', (item) => studio(item, /madhouse/i));
+  shows('craft-madhouse', 'craft', 'Name a Studio Madhouse anime.', 'The studio credit is Madhouse.', (item) => studio(item, /madhouse/i));
   shows('craft-ufotable', 'craft', 'Name a ufotable anime.', 'Studio credit: ufotable.', (item) => studio(item, /ufotable/i));
   shows('craft-wit', 'craft', 'Name a WIT STUDIO anime.', 'Studio credit: WIT STUDIO.', (item) => studio(item, /wit studio/i));
   shows('craft-a1', 'craft', 'Name an A-1 Pictures anime.', 'Studio credit: A-1 Pictures.', (item) => studio(item, /a-1 pictures/i));
   shows('craft-shaft', 'craft', 'Name a Shaft anime.', 'Studio credit: Shaft.', (item) => studio(item, /^shaft$/i));
   cast('craft-swords', 'craft', 'Name a character from a swordplay anime.', 'Anyone in a show tagged Swordplay.', (item) => hasTag(item, 'Swordplay'));
 
-  shows('openings-music', 'openings', 'Name an anime filed under Music.', 'The music genre, not just a popular opening.', (item) => hasGenre(item, 'Music'));
+  shows('openings-music', 'openings', 'Name a music or band anime.', 'Idols, bands, or a show that lives in the music genre.', (item) => hasGenre(item, 'Music') || hasTag(item, 'Music') || hasTag(item, 'Band') || hasTag(item, 'Idol'));
   shows('openings-club', 'openings', 'Name a school-club anime.', 'Band, sports club, or any school club tag.', (item) => hasTag(item, 'School Club'));
   shows('openings-2010s', 'openings', 'Name a fan-favorite anime from the 2010s.', 'Premiered that decade. Rarer picks are the less-favorited ones.', (item) => (item.year ?? 0) >= 2010 && (item.year ?? 9999) <= 2019);
   shows('openings-favorites', 'openings', 'Name an anime people would recognize from the opening alone.', 'The whole catalog. The biggest favorites are the shallow answers.', () => true);

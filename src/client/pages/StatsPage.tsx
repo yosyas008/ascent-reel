@@ -3,8 +3,8 @@ import { loadStats } from '../stats';
 export function StatsPage() {
   const stats = loadStats();
   const rows = [
-    ['Anidle daily', stats.anidle],
-    ['Krillion daily', stats.krillion],
+    ['Animedle daily', stats.anidle],
+    ['Anillion daily', stats.krillion],
     ['Classic daily', stats.classic],
   ] as const;
   return (

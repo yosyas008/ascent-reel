@@ -23,7 +23,7 @@ function shareText(state: AnidleState): string {
     })
     .join('\n');
   const headline = state.solved ? `Solved in ${state.guesses}` : 'Did not solve';
-  return `Ascent Reel · Anidle ${state.mode}\n${headline}\n${rows}`;
+  return `Ascent Reel · Animedle ${state.mode}\n${headline}\n${rows}`;
 }
 
 const TITLES: Record<AnidleMode, string> = {
@@ -79,7 +79,7 @@ export function AnidlePage() {
   return (
     <section className="anidle-page">
       <header className="stage-head">
-        <h1 className="page-title">Anidle</h1>
+        <h1 className="page-title">Animedle</h1>
         <p className="mode-kicker">{TITLES[mode]}</p>
         <div className="mode-switch" data-testid="anidle-mode">
           <NavLink to="/anidle/daily">Daily</NavLink>
