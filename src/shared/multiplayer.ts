@@ -128,6 +128,7 @@ export interface PublicPlayer {
   elevation: number;
   revealAnswer: string | null;
   history: string[] | null;
+  pace: number | null;
 }
 
 export interface PublicYou {
@@ -414,6 +415,7 @@ export class RoomBook {
       player.krillionName = input.label;
       player.score += delta;
       player.feedback = 'match';
+      if (player.solvedAt == null) player.solvedAt = input.now;
     } else if (input.correct && !krillion) {
       player.solved = true;
       player.solvedAt = input.now;
@@ -438,7 +440,7 @@ export class RoomBook {
     if (room.phase !== 'playing' || room.settings.mode !== 'krillion') return { error: 'Nothing to lock' };
     const player = this.player(room, playerId);
     player.solved = true;
-    player.solvedAt = Date.now();
+    if (player.solvedAt == null) player.solvedAt = Date.now();
     player.feedback = 'locked';
     player.feedbackNonce += 1;
     if (connected(room).every((item) => item.solved)) this.enterReveal(room);
@@ -563,6 +565,7 @@ export class RoomBook {
           elevation: player.roundMeters,
           revealAnswer: revealed ? player.krillionName || (player.solved ? player.historyLabels.at(-1) ?? null : null) : null,
           history: revealed ? [...player.historyLabels] : null,
+          pace: revealed ? player.solvedAt : null,
         })),
       roundIndex: room.roundIndex,
       roundCount: room.settings.rounds,

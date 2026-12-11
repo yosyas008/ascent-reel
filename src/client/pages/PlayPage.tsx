@@ -4,6 +4,7 @@ import { CATEGORIES, tierForPoints } from '../../shared/krillion';
 import type { PublicState, RoomSettings } from '../../shared/multiplayer';
 import { AnidleBoard } from '../components/AnidleBoard';
 import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
+import { KrillionPartyBoard, KrillionPersonalReveal, KrillionStandings } from '../components/KrillionReveal';
 import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
@@ -20,15 +21,6 @@ const MODES: { id: RoomSettings['mode']; label: string }[] = [
 ];
 
 const RULER_TICKS = [0, 1000, 1400, 2000, 2400, 3000, 3400, 4000, 5000, 5200, 6000, 7000];
-
-const TIER_COLOR: Record<string, string> = {
-  mainstream: '#d7e1f2',
-  seasonal: '#7deaff',
-  veteran: '#ffb35c',
-  sakuga: '#ff7bac',
-  shrine: '#bfa7ff',
-  celestial: '#ffe08a',
-};
 
 function codeFromPath(pathname: string): string {
   const part = pathname.split('/').filter(Boolean)[1] || '';
@@ -173,7 +165,7 @@ export function PlayPage() {
 
   return (
     <section className="mp">
-      <header className={playing && krillion ? 'mp-bar slim' : 'mp-bar'}>
+      <header className={krillion && state.phase !== 'lobby' ? 'mp-bar slim' : 'mp-bar'}>
         <div>
           <p className="kicker">Room</p>
           <div className="mp-code" data-testid="room-code">
@@ -284,7 +276,7 @@ export function PlayPage() {
       {error && <p className="warn">{error}</p>}
       <div className="mp-stage">
         {state.phase === 'lobby' && <p className="lede">The host picks a mode and starts. Everyone plays the same mystery.</p>}
-        {playing && krillion && (
+        {(playing || state.phase === 'reveal' || state.phase === 'finished') && krillion && (
           <div className={`ds-root ds-embed ${matched ? 'ds-diving' : ''} ${hot ? 'ds-hot' : ''}`} data-phase={matched ? 'feedback' : 'answering'}>
             <div className={`ds-edge ${hot ? 'danger' : ''}`} aria-hidden="true" />
             <div className="ds-sea" aria-hidden="true">
@@ -323,15 +315,54 @@ export function PlayPage() {
               </div>
             </header>
             <div className="ds-stage">
-              {matched && state.you.krillionName ? (
-                <div className={`ds-landed ${(state.you.krillionPoints ?? 0) >= 68 ? 'rare' : ''}`} style={{ ['--tc' as string]: TIER_COLOR[tier.id] || '#ffd166' }}>
-                  <p className="tname">{tier.label}</p>
-                  <p className="tans">“{state.you.krillionName}”</p>
-                  <p className="tpts">
-                    <span>+{state.you.krillionPoints} PTS</span> · sink {state.you.krillionMeters}m
-                  </p>
-                  <p className="tsub">{tier.blurb}</p>
-                </div>
+              {state.phase === 'finished' ? (
+                <KrillionStandings
+                  players={state.players}
+                  youId={state.youId}
+                  actions={
+                    <>
+                      {host && (
+                        <button type="button" className="kr-next" data-testid="rematch" onClick={() => sendRoom({ type: 'rematch' })}>
+                          Rematch
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="kr-next kr-next-quiet"
+                        onClick={() => {
+                          resetRoom();
+                          navigate('/play');
+                        }}
+                      >
+                        Lobby
+                      </button>
+                    </>
+                  }
+                />
+              ) : state.phase === 'reveal' ? (
+                <KrillionPartyBoard
+                  youName={state.you.krillionName}
+                  youTier={tier.label}
+                  youPoints={state.you.krillionPoints}
+                  players={state.players}
+                  youId={state.youId}
+                  action={
+                    host ? (
+                      <button type="button" className="kr-next" onClick={() => sendRoom({ type: 'next' })}>
+                        {state.roundIndex + 1 >= state.roundCount ? 'View results' : 'Next round'}
+                      </button>
+                    ) : null
+                  }
+                />
+              ) : matched && state.you.krillionName ? (
+                <KrillionPersonalReveal
+                  tierId={tier.id}
+                  tierLabel={tier.label}
+                  answer={state.you.krillionName}
+                  points={state.you.krillionPoints}
+                  meters={state.you.krillionMeters}
+                  blurb={state.players.some((player) => player.connected && !player.solved) ? 'Waiting for the rest of the party…' : tier.blurb}
+                />
               ) : (
                 <div key={state.prompt} className={state.you.feedback === 'miss' ? 'ds-card shake' : 'ds-card'}>
                   <p className="rnd">Prompt {state.roundIndex + 1} of {state.roundCount}</p>
@@ -348,7 +379,7 @@ export function PlayPage() {
                 </div>
               )}
             </div>
-            {!matched && !you?.solved && (
+            {playing && !matched && !you?.solved && (
               <form
                 className="ds-dock"
                 onSubmit={(event) => {
@@ -438,7 +469,7 @@ export function PlayPage() {
             )}
           </div>
         )}
-        {(state.phase === 'reveal' || state.phase === 'finished') && (
+        {(state.phase === 'reveal' || state.phase === 'finished') && !krillion && (
           <article className="result-card text-only rise">
             <div>
               <h2>{state.revealLabel}</h2>
@@ -460,7 +491,7 @@ export function PlayPage() {
             </div>
           </article>
         )}
-        {state.phase === 'finished' && (
+        {state.phase === 'finished' && !krillion && (
           <div data-testid="leaderboard">
             <h2>Match leaderboard</h2>
             <ol className="roster">

@@ -5,16 +5,8 @@ import { CATEGORIES, KRILLION_SECONDS, TIERS, ZONES } from '../../shared/krillio
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
 import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
+import { KrillionPersonalReveal, TIER_COLOR } from '../components/KrillionReveal';
 import { recordDaily } from '../stats';
-
-const TIER_COLOR: Record<string, string> = {
-  mainstream: '#d7e1f2',
-  seasonal: '#7deaff',
-  veteran: '#ffb35c',
-  sakuga: '#ff7bac',
-  shrine: '#bfa7ff',
-  celestial: '#ffe08a',
-};
 
 const RULER_MAX = 7000;
 const CLOCK = KRILLION_SECONDS;
@@ -158,7 +150,6 @@ export function KrillionPage() {
   const fuse = seconds === null ? 100 : Math.max(0, Math.min(100, (seconds / CLOCK) * 100));
   const score = Math.round(meters / 10);
   const tier = landed ? TIERS.find((item) => item.id === landed.tier) : null;
-  const tierColor = landed ? TIER_COLOR[landed.tier] || '#ffd166' : '#3d4f6e';
 
   return (
     <section
@@ -273,17 +264,19 @@ export function KrillionPage() {
         )}
         {error && <p className="warn ds-warn">{error}</p>}
         {state && !state.over && (landed || timedOut) && (
-          <div className={`ds-landed ${(landed?.points ?? 0) >= 68 ? 'rare' : ''}`} style={{ ['--tc' as string]: tierColor }}>
-            <p className="tname">{landed ? landed.tierLabel : 'Nothing landed'}</p>
-            {landed && <p className="tans">“{landed.name}”</p>}
-            <p className="tpts">
-              <span>+{landed?.points ?? 0} PTS</span> · sink {landed?.meters ?? 0}m
-            </p>
-            <p className="tsub">{tier?.blurb || 'The clock ran out before an answer caught.'}</p>
-            <button type="button" className="ds-next-btn" onClick={() => void advance()}>
-              Descend
-            </button>
-          </div>
+          <KrillionPersonalReveal
+            tierId={landed?.tier ?? 'miss'}
+            tierLabel={landed ? landed.tierLabel : 'No catch'}
+            answer={landed?.name ?? null}
+            points={landed?.points ?? 0}
+            meters={landed?.meters ?? 0}
+            blurb={tier?.blurb || 'The clock ran out before an answer caught.'}
+            action={
+              <button type="button" className="kr-next" onClick={() => void advance()}>
+                Descend
+              </button>
+            }
+          />
         )}
         {state && !state.over && state.prompt && !landed && !timedOut && (
           <form
