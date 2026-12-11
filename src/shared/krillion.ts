@@ -29,12 +29,14 @@ export const TIERS = [
 
 export type TierId = (typeof TIERS)[number]['id'];
 
+export const KRILLION_SECONDS = 25;
+
 export const ZONES = [
-  { id: 'base', label: 'Base Camp', min: 0, blurb: 'The trailhead is crowded, and that is fine.' },
-  { id: 'sakura', label: 'Sakura Trail', min: 1400, blurb: 'Petals on the path. You know more than the poster.' },
-  { id: 'ridge', label: 'Shrine Ridge', min: 2400, blurb: 'The air is thinner. The deep cuts are showing.' },
-  { id: 'summit', label: 'Summit Certified', min: 3400, blurb: '3,400m and up. The shrine keeps your name.' },
-  { id: 'celestial', label: 'Celestial Peak', min: 5200, blurb: '5,200m and up. The reel bows.' },
+  { id: 'sunlight', label: 'Sunlight Zone', min: 0, blurb: 'The surface is crowded. Most answers never leave the light.' },
+  { id: 'twilight', label: 'Twilight Zone', min: 1400, blurb: 'The light fades. You are past the obvious answers.' },
+  { id: 'midnight', label: 'Midnight Zone', min: 2400, blurb: 'No sunlight down here. The deep cuts are showing.' },
+  { id: 'abyss', label: 'Abyssal Zone', min: 3400, blurb: '3,400m and down. The dark keeps your name.' },
+  { id: 'hadal', label: 'Hadal Trench', min: 5200, blurb: '5,200m and down. Almost nobody sinks this far.' },
 ] as const;
 
 export function metersForPoints(points: number): number {

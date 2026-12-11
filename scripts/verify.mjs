@@ -53,7 +53,7 @@ try {
   await page.goto(`${base}/krillion`);
   await page.getByRole('button', { name: 'Unlimited' }).click();
   await page.getByTestId('untimed-toggle').check();
-  await page.getByRole('button', { name: 'Start the climb' }).click();
+  await page.getByRole('button', { name: 'Start the dive' }).click();
   await page.getByTestId('krillion-prompt').waitFor();
   const prompt = await page.getByTestId('krillion-prompt').innerText();
   console.log('krillion', prompt);
@@ -102,8 +102,6 @@ try {
   await guestPage.getByTestId('join-code').fill(code);
   await guestPage.getByTestId('join-room').click();
   await guestPage.getByTestId('room-code').waitFor();
-  await hostPage.getByTestId('ready-button').click();
-  await guestPage.getByTestId('ready-button').click();
   await hostPage.getByTestId('start-match').click();
   await hostPage.getByTestId('round-prompt').waitFor({ timeout: 15000 });
   await guestPage.getByTestId('round-prompt').waitFor({ timeout: 15000 });

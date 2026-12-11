@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CATEGORIES } from '../../shared/krillion';
+import { CATEGORIES, tierForPoints } from '../../shared/krillion';
 import type { PublicState, RoomSettings } from '../../shared/multiplayer';
 import { AnidleBoard } from '../components/AnidleBoard';
+import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
 import { holdRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
@@ -11,15 +12,35 @@ const MODES: { id: RoomSettings['mode']; label: string }[] = [
   { id: 'anidle-easy', label: 'Anidle Easy' },
   { id: 'anidle-hard', label: 'Anidle Hard' },
   { id: 'krillion', label: 'Krillion' },
-  { id: 'screenshot', label: 'Screenshot' },
-  { id: 'character', label: 'Character' },
-  { id: 'opening', label: 'Opening' },
-  { id: 'ending', label: 'Ending' },
+  { id: 'screenshot', label: 'Guess the Anime' },
+  { id: 'character', label: 'Guess the Characters' },
+  { id: 'opening', label: 'Guess the Opening' },
+  { id: 'ending', label: 'Guess the Ending' },
 ];
+
+const TIER_COLOR: Record<string, string> = {
+  mainstream: '#d7e1f2',
+  seasonal: '#7deaff',
+  veteran: '#ffb35c',
+  sakuga: '#ff7bac',
+  shrine: '#bfa7ff',
+  celestial: '#ffe08a',
+};
 
 function codeFromPath(pathname: string): string {
   const part = pathname.split('/').filter(Boolean)[1] || '';
   return /^[A-Z0-9]{4,6}$/i.test(part) ? part.toUpperCase() : '';
+}
+
+function useSeconds(deadline: number | null): number | null {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!deadline) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  if (!deadline) return null;
+  return Math.max(0, (deadline - now) / 1000);
 }
 
 export function PlayPage() {
@@ -33,10 +54,10 @@ export function PlayPage() {
   const [text, setText] = useState('');
   const [echo, setEcho] = useState('');
   const joined = useRef(false);
-  const media = useRef<HTMLMediaElement>(null);
   const nameRef = useRef(name);
   const lockedNonce = useRef(-1);
   nameRef.current = name;
+  const seconds = useSeconds(state?.deadline ?? null);
 
   useEffect(() => {
     const release = holdRoom();
@@ -50,7 +71,7 @@ export function PlayPage() {
           const nonce = message.state.you.feedbackNonce;
           if (lockedNonce.current !== nonce) {
             lockedNonce.current = nonce;
-            window.setTimeout(() => sendRoom({ type: 'lock' }), 900);
+            window.setTimeout(() => sendRoom({ type: 'lock' }), 1200);
           }
         }
       } else if (message.type === 'error' && message.message) setError(message.message);
@@ -70,17 +91,6 @@ export function PlayPage() {
     }
   }, [pathCode]);
 
-  useEffect(() => {
-    const node = media.current;
-    const clip = state?.you.view.clipSeconds || 0;
-    if (!node || !clip) return undefined;
-    const onTime = () => {
-      if (node.currentTime >= clip) node.pause();
-    };
-    node.addEventListener('timeupdate', onTime);
-    return () => node.removeEventListener('timeupdate', onTime);
-  }, [state?.you.view.clipSeconds, state?.roundIndex]);
-
   function create() {
     setError('');
     resetRoom();
@@ -95,21 +105,12 @@ export function PlayPage() {
     sendRoom({ type: 'join', code: joinCode, name: name || 'Guest' });
   }
 
-  const you = state?.players.find((player) => player.id === state.youId);
-  const host = Boolean(you?.host);
-  const settings = state?.settings;
-  const playing = state?.phase === 'playing';
-  const anidle = settings?.mode === 'anidle-easy' || settings?.mode === 'anidle-hard';
-  const krillion = settings?.mode === 'krillion';
-  const audio = settings?.mode === 'opening' || settings?.mode === 'ending';
-  const visual = settings?.mode === 'screenshot' || settings?.mode === 'character';
-
   if (!state) {
     return (
       <section className="lobby-gate">
         <p className="kicker">Multiplayer</p>
         <h1>Same mystery. Live scoreboard.</h1>
-        <p className="lede">Make a room, share the four-letter code, and ready up. No account.</p>
+        <p className="lede">Make a room and share the code. The host starts when at least two players are in. No account.</p>
         <label>
           Display name
           <input data-testid="display-name" value={name} maxLength={16} onChange={(event) => setName(event.target.value)} />
@@ -131,32 +132,68 @@ export function PlayPage() {
     );
   }
 
+  const you = state.players.find((player) => player.id === state.youId);
+  const host = Boolean(you?.host);
+  const settings = state.settings;
+  const playing = state.phase === 'playing';
+  const anidle = settings.mode === 'anidle-easy' || settings.mode === 'anidle-hard';
+  const krillion = settings.mode === 'krillion';
+  const audio = settings.mode === 'opening' || settings.mode === 'ending';
+  const visual = settings.mode === 'screenshot' || settings.mode === 'character';
+  const clock = settings.timerSeconds || 25;
+  const hot = seconds !== null && seconds <= 8;
+  const fuse = seconds === null ? 100 : Math.max(0, Math.min(100, (seconds / clock) * 100));
+  const depth = you?.score ?? 0;
+  const tier = tierForPoints(state.you.krillionPoints || 1);
+  const matched = state.you.feedback === 'match' || state.you.feedback === 'locked';
+
   return (
-    <section>
-      <div className="page-head">
+    <section className="mp">
+      <header className="mp-bar">
         <div>
           <p className="kicker">Room</p>
-          <h1 data-testid="room-code">{state.code}</h1>
-          <p className="lede">
+          <div className="mp-code" data-testid="room-code">
+            {state.code}
+          </div>
+          <p className="mp-meta">
             Round {Math.min(state.roundIndex + 1, state.roundCount)} / {state.roundCount}
-            {state.deadline ? ` · ${Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000))}s` : ''}
+            {seconds !== null ? ` · ${Math.min(clock, Math.ceil(seconds))}s` : ''}
           </p>
         </div>
-        {state.phase === 'lobby' && host && settings && (
-          <div className="setup compact">
+        <ul className="mp-players">
+          {state.players.map((player) => (
+            <li key={player.id} data-testid="player-row">
+              <i style={{ background: player.color }} />
+              <span>
+                {player.name}
+                {player.host ? ' · host' : ''}
+                {!player.connected ? ' · away' : ''}
+              </span>
+              <strong>
+                {player.score}
+                {krillion ? 'm' : ''}
+              </strong>
+              <small>{player.solved ? 'solved' : `${player.guesses} ${player.guesses === 1 ? 'guess' : 'guesses'}`}</small>
+            </li>
+          ))}
+        </ul>
+        {state.phase === 'lobby' && host && (
+          <div className="mp-settings">
             <label>
               Mode
               <select
                 value={settings.mode}
                 onChange={(event) => {
                   const mode = event.target.value as RoomSettings['mode'];
-                  const next: RoomSettings = {
-                    ...settings,
-                    mode,
-                    rounds: mode === 'krillion' ? 7 : 3,
-                    timerSeconds: mode === 'krillion' ? 30 : mode.startsWith('anidle') ? 180 : 60,
-                  };
-                  sendRoom({ type: 'settings', settings: next });
+                  sendRoom({
+                    type: 'settings',
+                    settings: {
+                      ...settings,
+                      mode,
+                      rounds: mode === 'krillion' ? 7 : 3,
+                      timerSeconds: mode === 'krillion' ? 25 : mode.startsWith('anidle') ? 180 : 60,
+                    },
+                  });
                 }}
               >
                 {MODES.map((mode) => (
@@ -176,26 +213,10 @@ export function PlayPage() {
                 onChange={(event) => sendRoom({ type: 'settings', settings: { ...settings, rounds: Number(event.target.value) } })}
               />
             </label>
-            <label>
-              Timer seconds, 0 for untimed
-              <input
-                type="number"
-                min={0}
-                max={300}
-                value={settings.timerSeconds ?? 0}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  sendRoom({ type: 'settings', settings: { ...settings, timerSeconds: value <= 0 ? null : value } });
-                }}
-              />
-            </label>
             {settings.mode === 'krillion' && (
               <label>
                 Category
-                <select
-                  value={settings.category}
-                  onChange={(event) => sendRoom({ type: 'settings', settings: { ...settings, category: event.target.value } })}
-                >
+                <select value={settings.category} onChange={(event) => sendRoom({ type: 'settings', settings: { ...settings, category: event.target.value } })}>
                   <option value="mixed">Mixed</option>
                   {CATEGORIES.map((category) => (
                     <option key={category.id} value={category.id}>
@@ -205,182 +226,207 @@ export function PlayPage() {
                 </select>
               </label>
             )}
-          </div>
-        )}
-      </div>
-      {error && <p className="warn">{error}</p>}
-      <div className="match">
-        <aside>
-          <h2>Players</h2>
-          <ul className="roster">
-            {state.players.map((player) => (
-              <li key={player.id} data-testid="player-row">
-                <i style={{ background: player.color }} />
-                <span>
-                  {player.name}
-                  {player.host ? ' · host' : ''}
-                  {!player.connected ? ' · away' : ''}
-                </span>
-                <strong>
-                  {player.score}
-                  {krillion ? 'm' : ''}
-                </strong>
-                <small>
-                  {player.solved ? 'solved' : `${player.guesses} ${player.guesses === 1 ? 'guess' : 'guesses'}`}
-                  {state.phase !== 'lobby' && player.elevation ? ` · ${player.elevation}m` : ''}
-                </small>
-              </li>
-            ))}
-          </ul>
-          {state.phase === 'lobby' && (
-            <button type="button" data-testid="ready-button" className={you?.ready ? 'solid' : ''} onClick={() => sendRoom({ type: 'ready', ready: !you?.ready })}>
-              {you?.ready ? 'Ready' : 'Ready up'}
-            </button>
-          )}
-          {state.phase === 'lobby' && host && (
             <button type="button" data-testid="start-match" className="solid" onClick={() => sendRoom({ type: 'start' })}>
               Start match
             </button>
-          )}
-        </aside>
-        <div>
-          {playing && <h2 data-testid="round-prompt">{state.prompt || 'Get ready'}</h2>}
-          {playing && state.hint && (
-            <details>
-              <summary>Non-spoiler hint</summary>
-              <p>{state.hint}</p>
-            </details>
-          )}
-          {playing && anidle && (
-            <AnidleBoard
-              ranges={state.you.ranges}
-              seasons={state.you.seasonsLeft}
-              known={state.you.known}
-              rows={state.you.rows}
-              coverUrl={state.you.showCover ? `/api/media/room/${state.code}/cover?pid=${state.youId}` : null}
-            />
-          )}
-          {playing && visual && (
-            <div
-              className="frames"
-              style={{
-                ['--blur' as string]: `${state.you.view.blur}px`,
-                ['--zoom' as string]: String(state.you.view.zoom),
-              }}
-            >
-              {Array.from({ length: Math.max(1, state.you.view.frames) }, (_, index) => (
-                <RemoteImage key={index} alt="" src={`/api/media/room/${state.code}/frame/${index}`} style={{ objectPosition: `${state.focusX}% ${state.focusY}%` }} />
-              ))}
+          </div>
+        )}
+      </header>
+      {error && <p className="warn">{error}</p>}
+      <div className="mp-stage">
+        {state.phase === 'lobby' && <p className="lede">The host picks a mode and starts. Everyone plays the same mystery.</p>}
+        {playing && krillion && (
+          <div className="ds-root ds-embed" data-phase={matched ? 'feedback' : 'answering'}>
+            <div className="ds-sea" aria-hidden="true">
+              <div className="ds-waterline" />
             </div>
-          )}
-          {playing && audio && (
-            <div className="theme-player" data-testid="classic-audio">
-              <p className="player-label">{state.media === 'video' ? `Video clip · ${state.you.view.clipSeconds}s` : `Audio only · ${state.you.view.clipSeconds}s`}</p>
-              {state.media === 'video' ? (
-                <video key={`${state.code}-${state.roundIndex}`} ref={media as RefObject<HTMLVideoElement>} src={`/api/media/room/${state.code}/audio`} controls playsInline preload="metadata" />
-              ) : (
-                <audio key={`${state.code}-${state.roundIndex}`} ref={media as RefObject<HTMLAudioElement>} src={`/api/media/room/${state.code}/audio`} controls preload="metadata" />
-              )}
+            <div className="ds-scan" aria-hidden="true" />
+            <div className="ds-ruler" aria-hidden="true">
+              <span className="ds-you" style={{ top: `${6 + (Math.min(7000, depth) / 7000) * 88}%` }}>
+                YOU
+              </span>
             </div>
-          )}
-          {playing && state.you.view.extraHints.length > 0 && <p className="hint-note">{state.you.view.extraHints.join(' · ')}</p>}
-          {playing && state.you.hintTags.length > 0 && <p className="hint-note">Tags: {state.you.hintTags.join(', ')}</p>}
-          {playing && state.you.synopsis && <p className="hint-note">{state.you.synopsis}</p>}
-          {playing && krillion && (
-            <form
-              className={state.you.feedback === 'miss' || state.you.feedback === 'suggest' ? 'prompt-card shake' : 'prompt-card'}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const guess = text.trim();
-                if (!guess) return;
-                setEcho(guess);
-                sendRoom({ type: 'guess', text: guess });
-                setText('');
-              }}
-            >
-              <input data-testid="krillion-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="type one answer…" />
-              <button className="solid" type="submit">
-                Climb
-              </button>
-              {(state.you.feedback === 'miss' || state.you.feedback === 'suggest' || state.you.feedback === 'weaker' || state.you.feedback === 'duplicate') && echo && (
-                <p className="ds-echo" data-testid="krillion-echo">
-                  “{echo}”: no echo. try again
-                </p>
-              )}
-              {state.you.feedback === 'match' && state.you.krillionName && (
-                <p className="best">
-                  {state.you.krillionName} · {state.you.krillionMeters}m · scored
-                </p>
-              )}
-              {state.you.suggestions.length > 0 && (
-                <div className="suggestions">
-                  {state.you.suggestions.map((item) => (
-                    <button key={item} type="button" onClick={() => sendRoom({ type: 'guess', text: item })}>
-                      {item}
-                    </button>
+            <header className="ds-hud">
+              <div className="ds-pod">
+                <span className="label">Depth</span>
+                <strong className="ds-depth-num">{depth.toLocaleString()}m</strong>
+              </div>
+              <div className="ds-progress">
+                <div className="ds-dots">
+                  {Array.from({ length: state.roundCount }, (_, index) => (
+                    <i key={index} className={index < state.roundIndex ? 'done' : index === state.roundIndex ? 'cur' : ''} />
                   ))}
                 </div>
-              )}
-            </form>
-          )}
-          {playing && !krillion && !you?.solved && (
-            <SearchBox
-              kind={settings?.mode === 'character' ? 'character' : anidle ? 'anidle' : 'anime'}
-              placeholder={settings?.mode === 'character' ? 'Character name' : 'Anime title'}
-              onPick={(hit) => sendRoom(settings?.mode === 'character' ? { type: 'guess', characterId: Number(hit.id) } : { type: 'guess', animeId: Number(hit.id) })}
-            />
-          )}
-          {(state.phase === 'reveal' || state.phase === 'finished') && (
-            <article className="reveal">
-              <div>
-                <h2>{state.revealLabel}</h2>
-                {state.revealSub && <p>{state.revealSub}</p>}
-                <ul className="roster">
-                  {state.players.map((player) => (
-                    <li key={player.id}>
-                      <span>{player.name}</span>
-                      <strong>{player.revealAnswer || '—'}</strong>
-                      <small>{(player.history || []).join(' → ')}</small>
-                    </li>
-                  ))}
-                </ul>
-                {state.phase === 'reveal' && host && (
-                  <button type="button" className="solid" onClick={() => sendRoom({ type: 'next' })}>
-                    {state.roundIndex + 1 >= state.roundCount ? 'View results' : 'Next round'}
-                  </button>
-                )}
+                <p className="ds-prompt-count">
+                  Prompt {state.roundIndex + 1} of {state.roundCount}
+                </p>
               </div>
-            </article>
-          )}
-          {state.phase === 'finished' && (
-            <div data-testid="leaderboard">
-              <h2>Match leaderboard</h2>
-              <ol className="roster">
-                {state.players.map((player, index) => (
-                  <li key={player.id}>
-                    <span>
-                      {index + 1}. {player.name}
+              <div className="ds-pod score">
+                <span className="label">Score</span>
+                <strong className="ds-score-num">{Math.round(depth / 10)}</strong>
+              </div>
+            </header>
+            <div className="ds-stage">
+              {matched && state.you.krillionName ? (
+                <div className="ds-landed" style={{ ['--tc' as string]: TIER_COLOR[tier.id] || '#ffd166' }}>
+                  <p className="tname">{tier.label}</p>
+                  <p className="tans">“{state.you.krillionName}”</p>
+                  <p className="tpts">
+                    <span>+{state.you.krillionPoints} PTS</span> · sink {state.you.krillionMeters}m
+                  </p>
+                  <p className="tsub">{tier.blurb}</p>
+                </div>
+              ) : (
+                <div className={state.you.feedback === 'miss' ? 'ds-card shake' : 'ds-card'}>
+                  <p className="rnd">Prompt {state.roundIndex + 1} of {state.roundCount}</p>
+                  <h2 className="prompt" data-testid="round-prompt">
+                    {state.prompt}
+                  </h2>
+                  <p className="hint">▼ rarer answers sink deeper ▼</p>
+                  {state.hint && (
+                    <details>
+                      <summary>Spoiler-free hint</summary>
+                      <p>{state.hint}</p>
+                    </details>
+                  )}
+                </div>
+              )}
+            </div>
+            {!matched && !you?.solved && (
+              <form
+                className="ds-dock"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const guess = text.trim();
+                  if (!guess) return;
+                  setEcho(guess);
+                  sendRoom({ type: 'guess', text: guess });
+                  setText('');
+                }}
+              >
+                {(state.you.feedback === 'miss' || state.you.feedback === 'suggest' || state.you.feedback === 'weaker' || state.you.feedback === 'duplicate') && echo && (
+                  <p className="ds-echo" data-testid="krillion-echo">
+                    “{echo}”: no echo. try again
+                  </p>
+                )}
+                {state.you.suggestions.length > 0 && (
+                  <div className="suggestions">
+                    {state.you.suggestions.map((item) => (
+                      <button key={item} type="button" onClick={() => sendRoom({ type: 'guess', text: item })}>
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className={`ds-dock-inner ${hot ? 'hot' : ''}`}>
+                  <div className={`ds-sonar ${hot ? 'hot' : ''}`}>
+                    <span className="ds-time-digits">{seconds === null ? '∞' : Math.min(clock, Math.ceil(seconds))}</span>
+                  </div>
+                  <div className="ds-input-wrap">
+                    <input data-testid="krillion-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="type one answer…" autoComplete="off" />
+                    <span className="ds-fuse" aria-hidden="true">
+                      <span className="ds-fuse-fill" style={{ transform: `scaleX(${fuse / 100})` }} />
                     </span>
-                    <strong>
-                      {player.score}
-                      {krillion ? 'm' : ' pts'}
-                    </strong>
+                  </div>
+                  <button className="ds-dive-btn" type="submit">
+                    Dive
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+        {playing && !krillion && (
+          <div className={anidle ? 'anidle-page' : 'classic-page'}>
+            <h2 className="round-title" data-testid="round-prompt">
+              {state.prompt || 'Get ready'}
+            </h2>
+            {anidle && (
+              <AnidleBoard
+                ranges={state.you.ranges}
+                seasons={state.you.seasonsLeft}
+                known={state.you.known}
+                rows={state.you.rows}
+                coverUrl={state.you.showCover ? `/api/media/room/${state.code}/cover?pid=${state.youId}` : null}
+              />
+            )}
+            {visual && (
+              <div
+                className={settings.mode === 'character' ? 'frames cast' : 'frames'}
+                style={{ ['--blur' as string]: `${state.you.view.blur}px`, ['--zoom' as string]: String(state.you.view.zoom) }}
+              >
+                {Array.from({ length: Math.max(1, state.you.view.frames) }, (_, index) => (
+                  <RemoteImage key={index} alt="" src={`/api/media/room/${state.code}/frame/${index}`} style={{ objectPosition: `${state.focusX}% ${state.focusY}%` }} />
+                ))}
+              </div>
+            )}
+            {audio && <ClipPlayer src={`/api/media/room/${state.code}/audio`} kind={state.media === 'video' ? 'video' : 'audio'} clipSeconds={state.you.view.clipSeconds || 2} sessionKey={`${state.code}-${state.roundIndex}`} />}
+            {state.you.view.extraHints.length > 0 && <p className="hint-note">{state.you.view.extraHints.join(' · ')}</p>}
+            {state.you.hintTags.length > 0 && <p className="hint-note">Tags: {state.you.hintTags.join(', ')}</p>}
+            {state.you.synopsis && <p className="hint-note">{state.you.synopsis}</p>}
+            {!you?.solved && (
+              <>
+                <SearchBox
+                  kind={anidle ? 'anidle' : 'anime'}
+                  placeholder={settings.mode === 'character' ? 'Anime title' : anidle ? 'Type your answer here' : 'Anime title'}
+                  onPick={(hit) => sendRoom({ type: 'guess', animeId: Number(hit.id) })}
+                />
+                {(visual || audio) && (
+                  <div className="row-actions">
+                    <button type="button" className="outlined" onClick={() => sendRoom({ type: 'guess', skip: true })}>
+                      Skip
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {(state.phase === 'reveal' || state.phase === 'finished') && (
+          <article className="result-card text-only">
+            <div>
+              <h2>{state.revealLabel}</h2>
+              {state.revealSub && <p>{state.revealSub}</p>}
+              <ul className="roster">
+                {state.players.map((player) => (
+                  <li key={player.id}>
+                    <span>{player.name}</span>
+                    <strong>{player.revealAnswer || '—'}</strong>
+                    <small>{(player.history || []).join(' → ')}</small>
                   </li>
                 ))}
-              </ol>
-              {host && (
-                <button type="button" className="solid" data-testid="rematch" onClick={() => sendRoom({ type: 'rematch' })}>
-                  Rematch
+              </ul>
+              {state.phase === 'reveal' && host && (
+                <button type="button" className="solid" onClick={() => sendRoom({ type: 'next' })}>
+                  {state.roundIndex + 1 >= state.roundCount ? 'View results' : 'Next round'}
                 </button>
               )}
             </div>
-          )}
-          {playing && host && settings?.timerSeconds == null && (
-            <button type="button" onClick={() => sendRoom({ type: 'end' })}>
-              End round
-            </button>
-          )}
-        </div>
+          </article>
+        )}
+        {state.phase === 'finished' && (
+          <div data-testid="leaderboard">
+            <h2>Match leaderboard</h2>
+            <ol className="roster">
+              {state.players.map((player, index) => (
+                <li key={player.id}>
+                  <span>
+                    {index + 1}. {player.name}
+                  </span>
+                  <strong>
+                    {player.score}
+                    {krillion ? 'm' : ' pts'}
+                  </strong>
+                </li>
+              ))}
+            </ol>
+            {host && (
+              <button type="button" className="solid" data-testid="rematch" onClick={() => sendRoom({ type: 'rematch' })}>
+                Rematch
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

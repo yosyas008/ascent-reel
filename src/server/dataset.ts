@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { isAnidleAnime } from '../shared/anidle';
 import { CATEGORIES } from '../shared/krillion';
+import { buildCatalogPrompts } from '../shared/promptCatalog';
 import type { SearchField } from '../shared/search';
 import { displayTitle } from '../shared/text';
 import type { Anime, AnidleAnime, Character, KrillionPrompt } from '../shared/types';
@@ -30,8 +30,7 @@ export function projectRoot(): string {
 
 export async function loadDataset(root = projectRoot()): Promise<Dataset> {
   const anime = JSON.parse(readFileSync(path.join(root, 'data/anime.json'), 'utf8')) as Anime[];
-  const bankUrl = pathToFileURL(path.join(root, 'data/krillion.mjs')).href;
-  const bank = (await import(bankUrl)) as { prompts: KrillionPrompt[] };
+  const bank = { prompts: buildCatalogPrompts(anime) };
   const byId = new Map(anime.map((item) => [item.id, item]));
   const eligible = anime.filter(isAnidleAnime).sort((a, b) => b.favourites - a.favourites);
   const easy = eligible.slice(0, 100);

@@ -21,8 +21,12 @@ export const api = {
     request<AnidleState>('/api/anidle/giveup', { method: 'POST', body: JSON.stringify({ sessionId }) }),
   startClassic: (mode: string, variant: string) =>
     request<ClassicState>('/api/classic/start', { method: 'POST', body: JSON.stringify({ mode, variant }) }),
-  guessClassic: (sessionId: string, pick: { animeId?: number; characterId?: number }) =>
+  guessClassic: (sessionId: string, pick: { animeId?: number; characterId?: number; skip?: boolean; giveUp?: boolean }) =>
     request<ClassicState>('/api/classic/guess', { method: 'POST', body: JSON.stringify({ sessionId, ...pick }) }),
+  skipClassic: (sessionId: string) =>
+    request<ClassicState>('/api/classic/guess', { method: 'POST', body: JSON.stringify({ sessionId, skip: true }) }),
+  giveUpClassic: (sessionId: string) =>
+    request<ClassicState>('/api/classic/guess', { method: 'POST', body: JSON.stringify({ sessionId, giveUp: true }) }),
   startKrillion: (body: { mode: string; category?: string; untimed?: boolean }) =>
     request<KrillionState>('/api/krillion/start', { method: 'POST', body: JSON.stringify(body) }),
   submitKrillion: (sessionId: string, text: string) =>

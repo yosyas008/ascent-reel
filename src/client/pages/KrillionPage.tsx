@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { KrillionScore, KrillionState } from '../../shared/api';
-import { CATEGORIES, TIERS, ZONES } from '../../shared/krillion';
+import { CATEGORIES, KRILLION_SECONDS, TIERS, ZONES } from '../../shared/krillion';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
 import { recordDaily } from '../stats';
@@ -16,7 +16,7 @@ const TIER_COLOR: Record<string, string> = {
 };
 
 const RULER_MAX = 7000;
-const CLOCK = 30;
+const CLOCK = KRILLION_SECONDS;
 const RULER_TICKS = [0, 1000, 1400, 2000, 2400, 3000, 3400, 4000, 5000, 5200, 6000, 7000];
 
 function useSeconds(deadline: number | null): number | null {
@@ -175,21 +175,18 @@ export function KrillionPage() {
       </Link>
       <div className="ds-ruler" aria-hidden="true">
         {RULER_TICKS.map((tick) => (
-          <span key={tick} className="ds-tick" style={{ bottom: `${(tick / RULER_MAX) * 100}%` }}>
+          <span key={tick} className="ds-tick" style={{ top: tick === 0 ? '12px' : `${(tick / RULER_MAX) * 100}%` }}>
             {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
           </span>
         ))}
-        <span
-          className="ds-you"
-          style={{ bottom: `${4 + (Math.min(RULER_MAX, meters) / RULER_MAX) * 92}%` }}
-        >
+        <span className="ds-you" style={{ top: `${6 + (Math.min(RULER_MAX, meters) / RULER_MAX) * 88}%` }}>
           YOU
         </span>
       </div>
       {state && (
         <header className="ds-hud">
           <div className="ds-pod">
-            <span className="label">Altitude</span>
+            <span className="label">Depth</span>
             <strong className="ds-depth-num" data-testid="krillion-meters">
               {meters.toLocaleString()}m
             </strong>
@@ -216,12 +213,12 @@ export function KrillionPage() {
         {!state && (
           <div className="ds-intro">
             <h1 className="ds-title">Krillion</h1>
-            <p className="ds-tagline">The daily ascent</p>
-            <p className="ds-subline">7 prompts · 30 seconds each · rarer answers climb higher</p>
+            <p className="ds-tagline">The daily dive</p>
+            <p className="ds-subline">7 prompts · 25 seconds each · rarer answers sink deeper</p>
             <div className="ds-modes">
               {(['daily', 'unlimited', 'category'] as const).map((mode) => (
                 <button key={mode} type="button" className={setup.mode === mode ? 'on' : ''} onClick={() => setSetup({ ...setup, mode })}>
-                  {mode === 'daily' ? 'Daily ascent' : mode === 'unlimited' ? 'Unlimited' : 'Category'}
+                  {mode === 'daily' ? 'Daily dive' : mode === 'unlimited' ? 'Unlimited' : 'Category'}
                 </button>
               ))}
             </div>
@@ -249,7 +246,7 @@ export function KrillionPage() {
               Take your time
             </label>
             <button type="button" className="ds-begin-btn" onClick={start}>
-              Start the climb
+              Start the dive
             </button>
             <ul className="tiers" data-testid="tier-legend">
               {TIERS.map((item) => (
@@ -269,11 +266,11 @@ export function KrillionPage() {
             <p className="tname">{landed ? landed.tierLabel : 'Nothing landed'}</p>
             {landed && <p className="tans">“{landed.name}”</p>}
             <p className="tpts">
-              <span>+{landed?.points ?? 0} PTS</span> · climb {landed?.meters ?? 0}m
+              <span>+{landed?.points ?? 0} PTS</span> · sink {landed?.meters ?? 0}m
             </p>
             <p className="tsub">{tier?.blurb || 'The clock ran out before an answer caught.'}</p>
             <button type="button" className="ds-next-btn" onClick={() => void advance()}>
-              Ascend
+              Descend
             </button>
           </div>
         )}
@@ -292,7 +289,7 @@ export function KrillionPage() {
             <h2 className="prompt" data-testid="krillion-prompt">
               {state.prompt.prompt}
             </h2>
-            <p className="hint">▼ rarer answers climb higher ▼</p>
+            <p className="hint">▼ rarer answers sink deeper ▼</p>
             <details>
               <summary>Spoiler-free hint</summary>
               <p>{state.prompt.hint}</p>
@@ -330,7 +327,7 @@ export function KrillionPage() {
                 Copy result
               </button>
               <button type="button" className="ds-begin-btn" onClick={() => setState(null)}>
-                Climb again
+                Dive again
               </button>
             </div>
           </article>
@@ -360,7 +357,7 @@ export function KrillionPage() {
           )}
           <div className={`ds-dock-inner ${hot ? 'hot' : ''}`}>
             <div className={`ds-sonar ${hot ? 'hot' : ''}`} data-testid="krillion-timer">
-              <span className="ds-time-digits">{state.deadline ? Math.ceil(seconds ?? 0) : '∞'}</span>
+              <span className="ds-time-digits">{state.deadline ? Math.min(CLOCK, Math.ceil(seconds ?? 0)) : '∞'}</span>
             </div>
             <div className="ds-input-wrap">
               <input
@@ -377,7 +374,7 @@ export function KrillionPage() {
               </span>
             </div>
             <button data-testid="krillion-submit" className="ds-dive-btn" type="submit">
-              Climb
+              Dive
             </button>
           </div>
         </form>

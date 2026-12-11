@@ -168,6 +168,8 @@ async function main(): Promise<void> {
         arcade.guessClassic(String(req.body?.sessionId || ''), {
           animeId: req.body?.animeId ? Number(req.body.animeId) : undefined,
           characterId: req.body?.characterId ? Number(req.body.characterId) : undefined,
+          skip: Boolean(req.body?.skip),
+          giveUp: Boolean(req.body?.giveUp),
         }),
       );
     }),

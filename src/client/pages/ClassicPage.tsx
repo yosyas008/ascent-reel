@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { ClassicState } from '../../shared/api';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
+import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
 import { recordDaily } from '../stats';
@@ -34,7 +35,6 @@ export function ClassicPage() {
   const [state, setState] = useState<ClassicState | null>(null);
   const [error, setError] = useState('');
   const [run, setRun] = useState(0);
-  const media = useRef<HTMLMediaElement>(null);
 
   useEffect(() => {
     let cancel = false;
@@ -59,27 +59,10 @@ export function ClassicPage() {
     if (state.failed) recordDaily('classic', false, 0, utcDate());
   }, [state, variant]);
 
-  useEffect(() => {
-    const node = media.current;
-    if (!node || !state) return;
-    const clamp = () => {
-      if (state.clipSeconds && node.currentTime >= state.clipSeconds) {
-        node.pause();
-        if (node.currentTime > state.clipSeconds) node.currentTime = state.clipSeconds;
-      }
-    };
-    node.addEventListener('timeupdate', clamp);
-    node.addEventListener('seeked', clamp);
-    return () => {
-      node.removeEventListener('timeupdate', clamp);
-      node.removeEventListener('seeked', clamp);
-    };
-  }, [state?.clipSeconds, state?.sessionId, state?.mediaKind]);
-
-  async function guess(id: string, kind: 'anime' | 'character') {
+  async function guess(id: string) {
     if (!state) return;
     try {
-      setState(await api.guessClassic(state.sessionId, kind === 'character' ? { characterId: Number(id) } : { animeId: Number(id) }));
+      setState(await api.guessClassic(state.sessionId, { animeId: Number(id) }));
       setError('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Guess failed');
@@ -112,38 +95,24 @@ export function ClassicPage() {
           </h2>
           <div className="stage" data-testid="classic-stage">
             {audio ? (
-              <div className="theme-player" data-testid="classic-audio">
-                <p className="player-label">
-                  {state.hasAudio ? (state.mediaKind === 'video' ? `Video clip · ${state.clipSeconds}s` : `Audio only · ${state.clipSeconds}s`) : 'This theme did not load.'}
-                </p>
-                {state.hasAudio &&
-                  (state.mediaKind === 'video' ? (
-                    <video
-                      key={state.sessionId}
-                      ref={media as RefObject<HTMLVideoElement>}
-                      src={`/api/media/session/${state.sessionId}/audio`}
-                      controls
-                      playsInline
-                      preload="metadata"
-                    />
-                  ) : (
-                    <audio
-                      key={state.sessionId}
-                      ref={media as RefObject<HTMLAudioElement>}
-                      src={`/api/media/session/${state.sessionId}/audio`}
-                      controls
-                      preload="metadata"
-                    />
-                  ))}
-                {!state.hasAudio && (
+              state.hasAudio ? (
+                <ClipPlayer
+                  src={`/api/media/session/${state.sessionId}/audio`}
+                  kind={state.mediaKind === 'video' ? 'video' : 'audio'}
+                  clipSeconds={state.clipSeconds}
+                  sessionKey={state.sessionId}
+                />
+              ) : (
+                <div className="theme-player" data-testid="classic-audio">
+                  <p className="player-label">This theme did not load.</p>
                   <button type="button" className="outlined" onClick={() => setRun((value) => value + 1)}>
                     Try another
                   </button>
-                )}
-              </div>
+                </div>
+              )
             ) : (
               <div
-                className={mode === 'character' ? 'frames portrait' : 'frames'}
+                className={mode === 'character' ? 'frames cast' : 'frames'}
                 style={{ ['--blur' as string]: `${done ? 0 : state.blur}px`, ['--zoom' as string]: String(done ? 1 : state.zoom) }}
               >
                 {frames.length === 0 && <span className="img-fallback">Image failed to load</span>}
@@ -152,7 +121,7 @@ export function ClassicPage() {
                     key={index}
                     src={`/api/media/session/${state.sessionId}/frame/${index}`}
                     alt=""
-                    style={{ objectPosition: `${state.focusX}% ${state.focusY}%` }}
+                    style={{ objectPosition: mode === 'character' ? '50% 18%' : `${state.focusX}% ${state.focusY}%` }}
                   />
                 ))}
               </div>
@@ -166,19 +135,28 @@ export function ClassicPage() {
             )}
             {mode === 'character' ? (
               <>
-                <span className={state.hints.role ? 'clue on' : 'clue'}>{state.hints.role ? `Role: ${state.hints.role === 'MAIN' ? 'Lead' : 'Support'}` : 'Unlock role'}</span>
-                <span className={state.hints.trait ? 'clue on' : 'clue'}>{state.hints.trait || 'Unlock trait'}</span>
-                <span className={state.hints.series ? 'clue on' : 'clue'}>{state.hints.series ? `Series: ${state.hints.series}` : 'Unlock series'}</span>
+                <span className={state.hints.role ? 'clue on' : 'clue'}>{state.hints.role ? `Lead role: ${state.hints.role === 'MAIN' ? 'Yes' : 'Support'}` : 'Unlock role'}</span>
+                <span className={state.hints.trait ? 'clue on' : 'clue'}>{state.hints.trait ? `Genres: ${state.hints.trait}` : 'Unlock genres'}</span>
+                <span className={state.hints.year ? 'clue on' : 'clue'}>{state.hints.year ? `Year: ${state.hints.year}` : 'Unlock year'}</span>
+                <span className={state.hints.studio ? 'clue on' : 'clue'}>{state.hints.studio ? `Studio: ${state.hints.studio}` : 'Unlock studio'}</span>
               </>
             ) : (
               <>
                 <span className={state.hints.year ? 'clue on' : 'clue'}>{state.hints.year ? `Year: ${state.hints.year}` : 'Unlock year'}</span>
+                <span className={state.hints.trait ? 'clue on' : 'clue'}>{state.hints.trait ? `Genres: ${state.hints.trait}` : 'Unlock genres'}</span>
                 <span className={state.hints.studio ? 'clue on' : 'clue'}>{state.hints.studio ? `Studio: ${state.hints.studio}` : 'Unlock studio'}</span>
               </>
             )}
           </div>
+          {state.tries.length > 0 && (
+            <ul className="miss-list">
+              {state.tries.map((guess) => (
+                <li key={guess}>{guess}</li>
+              ))}
+            </ul>
+          )}
           <p className="hint-note" data-testid="classic-hint">
-            {[state.note, state.tries.length ? `Tried: ${state.tries.join(', ')}` : null].filter(Boolean).join(' · ') || 'No hint yet.'}
+            {state.note || (state.tries.length ? `${state.guesses} / ${state.limit}` : 'No hint yet.')}
           </p>
           <div className="pips" aria-label="Guesses">
             {Array.from({ length: state.limit }, (_, index) => (
@@ -217,11 +195,21 @@ export function ClassicPage() {
             </article>
           )}
           <SearchBox
-            kind={mode === 'character' ? 'character' : 'anime'}
+            kind="anime"
             placeholder="Type your answer here"
             disabled={done}
-            onPick={(hit) => guess(hit.id, hit.kind)}
+            onPick={(hit) => guess(hit.id)}
           />
+          {!done && (
+            <div className="row-actions">
+              <button type="button" className="outlined" onClick={() => api.skipClassic(state.sessionId).then(setState).catch((reason: Error) => setError(reason.message))}>
+                Skip
+              </button>
+              <button type="button" className="outlined" onClick={() => api.giveUpClassic(state.sessionId).then(setState).catch((reason: Error) => setError(reason.message))}>
+                Give up
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>

@@ -148,11 +148,13 @@ export function attachSocket(server: Server, arcade: Arcade): RoomBook {
       secret.role = ref.character.role;
       secret.series = displayTitle(ref.anime.titles);
       secret.trait = ref.anime.genres.slice(0, 2).join(' · ');
-      secret.frameUrls = [ref.character.image];
+      secret.label = displayTitle(ref.anime.titles);
+      secret.sublabel = ref.anime.genres.slice(0, 2).join(' · ');
+      secret.frameUrls = ref.anime.characters.map((item) => item.image).filter((url): url is string => Boolean(url)).slice(0, 4);
       return {
         secret,
         presentation: {
-          prompt: 'Who is this?',
+          prompt: 'Which anime is this cast from?',
           hint: null,
           media: 'portrait',
           focusX: spot.x,
@@ -258,12 +260,6 @@ export function attachSocket(server: Server, arcade: Arcade): RoomBook {
           }
           if (type === 'settings') {
             const result = book.updateSettings(code, playerId, (message.settings || {}) as RoomSettings);
-            if ('error' in result) send(socket, { type: 'error', message: result.error });
-            else broadcast(code);
-            return;
-          }
-          if (type === 'ready') {
-            const result = book.setReady(code, playerId, Boolean(message.ready));
             if ('error' in result) send(socket, { type: 'error', message: result.error });
             else broadcast(code);
             return;
@@ -402,27 +398,56 @@ async function judge(arcade: Arcade, book: RoomBook, code: string, playerId: str
   }
 
   const mode = state.settings.mode;
+  if (message.skip && (mode === 'screenshot' || mode === 'character' || mode === 'opening' || mode === 'ending')) {
+    const classicMode = mode === 'opening' || mode === 'ending' ? mode : mode === 'character' ? 'character' : 'screenshot';
+    const wrongAfter = state.you.tries.length + 1;
+    const step = revealStep(classicMode, 'daily', wrongAfter);
+    const flags = classicHints(classicMode, 'daily', wrongAfter);
+    return {
+      label: `Skipped ${wrongAfter}`,
+      correct: false,
+      miss: true,
+      exhausted: wrongAfter >= CLASSIC_GUESS_LIMIT,
+      view: {
+        blur: classicMode === 'character' ? 0 : step.blur,
+        zoom: classicMode === 'character' ? 1 : step.zoom,
+        frames: classicMode === 'opening' || classicMode === 'ending' ? 0 : Math.min(secret.frameUrls.length || 1, step.frames),
+        clipSeconds: step.clipSeconds,
+        extraHints: [
+          flags.year && secret.year ? `Year: ${secret.year}` : null,
+          flags.studio && secret.studio ? `Studio: ${secret.studio}` : null,
+          flags.trait && secret.trait ? secret.trait : null,
+        ].filter((item): item is string => Boolean(item)),
+      },
+      now,
+    };
+  }
   if (mode === 'character') {
-    const characterId = Number(message.characterId);
-    const ref = arcade.data.characters.find((item) => item.character.id === characterId);
-    if (!ref) throw new Error('Pick a character from the list.');
-    const correct = characterId === secret.characterId;
-    const sameSeries = ref.anime.id === secret.animeId;
+    const animeId = Number(message.animeId);
+    const guess = arcade.data.byId.get(animeId);
+    if (!guess) throw new Error('Pick a title from the list.');
+    const correct = guess.id === secret.animeId;
     const wrongAfter = correct ? state.you.tries.length : state.you.tries.length + 1;
     const step = revealStep('character', 'daily', wrongAfter);
     const flags = classicHints('character', 'daily', wrongAfter);
     const extraHints = [
       flags.role && secret.role ? `Role: ${secret.role === 'MAIN' ? 'Lead' : 'Support'}` : null,
-      flags.trait && secret.trait ? `From a ${secret.trait} series` : null,
-      flags.series && secret.series ? `Series: ${secret.series}` : null,
+      flags.trait && secret.trait ? secret.trait : null,
+      flags.year && secret.year ? `Year: ${secret.year}` : null,
+      flags.studio && secret.studio ? `Studio: ${secret.studio}` : null,
     ].filter((item): item is string => Boolean(item));
     return {
-      label: ref.character.name,
+      label: displayTitle(guess.titles),
       correct,
       miss: !correct,
       exhausted: !correct && wrongAfter >= CLASSIC_GUESS_LIMIT,
-      suggestion: !correct && sameSeries ? 'Right series. Wrong face.' : null,
-      view: { blur: correct ? 0 : step.blur, zoom: correct ? 1 : step.zoom, frames: 1, clipSeconds: 0, extraHints },
+      view: {
+        blur: 0,
+        zoom: 1,
+        frames: Math.min(secret.frameUrls.length || 1, correct ? secret.frameUrls.length : step.frames),
+        clipSeconds: 0,
+        extraHints,
+      },
       now,
     };
   }
@@ -477,7 +502,7 @@ async function judge(arcade: Arcade, book: RoomBook, code: string, playerId: str
     view: {
       blur: correct ? 0 : step.blur,
       zoom: correct ? 1 : step.zoom,
-      frames: classicMode === 'screenshot' ? (correct ? secret.frameUrls.length : step.frames) : 0,
+      frames: classicMode === 'screenshot' ? Math.min(secret.frameUrls.length || 1, correct ? secret.frameUrls.length : step.frames) : 0,
       clipSeconds: correct ? 30 : step.clipSeconds,
       extraHints,
     },

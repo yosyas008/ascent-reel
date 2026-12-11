@@ -52,11 +52,11 @@ function pair(book = new RoomBook(() => 0.1)) {
 }
 
 describe('multiplayer room and round transitions', () => {
-  it('rejects a start until two players are ready, and only the host can change settings', () => {
+  it('lets the host start once two players are in the room, and only the host can change settings', () => {
     const { book, code, hostId, guestId } = pair();
-    expect(book.start(code, hostId, init()).error).toMatch(/ready/i);
-    book.setReady(code, hostId, true);
-    expect(book.start(code, hostId, init()).error).toMatch(/ready/i);
+    const solo = new RoomBook(() => 0.05);
+    const alone = solo.create('Solo');
+    expect(solo.start(alone.state.code, alone.playerId, init()).error).toMatch(/two players/i);
 
     const outsider = book.create('Other');
     expect(book.updateSettings(outsider.state.code, outsider.playerId, { mode: 'krillion' }).state?.settings.mode).toBe(
@@ -67,14 +67,15 @@ describe('multiplayer room and round transitions', () => {
     const updated = book.updateSettings(code, hostId, { mode: 'krillion', rounds: 9, timerSeconds: 30, category: 'onepiece' });
     if ('error' in updated) throw new Error(updated.error);
     expect(updated.state.settings).toMatchObject({ mode: 'krillion', rounds: 7, timerSeconds: 30, category: 'onepiece' });
-    expect(updated.state.players.every((player) => !player.ready)).toBe(true);
+    expect(book.start(code, guestId, init()).error).toMatch(/host/i);
+    const started = book.start(code, hostId, init());
+    if ('error' in started) throw new Error(started.error);
+    expect(started.state.phase).toBe('playing');
     expect(sanitizeSettings({ mode: 'screenshot', timerSeconds: null }).timerSeconds).toBeNull();
   });
 
   it('shares one hidden mystery, tracks guesses, and reveals only when the round ends', () => {
     const { book, code, hostId, guestId } = pair();
-    book.setReady(code, hostId, true);
-    book.setReady(code, guestId, true);
     const started = book.start(code, hostId, init());
     if ('error' in started) throw new Error(started.error);
     expect(started.state.phase).toBe('playing');
@@ -126,8 +127,6 @@ describe('multiplayer room and round transitions', () => {
     if ('error' in guest) throw new Error(guest.error);
     const code = host.state.code;
     book.updateSettings(code, host.playerId, { mode: 'screenshot', rounds: 2, timerSeconds: 60 });
-    book.setReady(code, host.playerId, true);
-    book.setReady(code, guest.playerId, true);
     book.start(code, host.playerId, init('ROUND_ONE'));
     book.applyProgress(code, host.playerId, { label: 'A', correct: true, now: 2_000 });
     book.applyProgress(code, guest.playerId, { label: 'B', correct: true, now: 3_000 });
@@ -154,15 +153,13 @@ describe('multiplayer room and round transitions', () => {
     const rematch = book.rematch(code, host.playerId);
     if ('error' in rematch) throw new Error(rematch.error);
     expect(rematch.state.phase).toBe('lobby');
-    expect(rematch.state.players.every((player) => player.score === 0 && !player.ready)).toBe(true);
+    expect(rematch.state.players.every((player) => player.score === 0)).toBe(true);
     expect(rematch.state.revealLabel).toBeNull();
   });
 
   it('scores krillion upgrades, locks the prompt, and expires on the shared clock', () => {
     const { book, code, hostId, guestId } = pair();
     book.updateSettings(code, hostId, { mode: 'krillion', rounds: 3, timerSeconds: 30, category: 'mixed' });
-    book.setReady(code, hostId, true);
-    book.setReady(code, guestId, true);
     const started = book.start(code, hostId, {
       ...init('Prompt about pirates'),
       presentation: {
@@ -208,8 +205,6 @@ describe('multiplayer room and round transitions', () => {
     const b = timed.join(a.state.code, 'B');
     if ('error' in b) throw new Error(b.error);
     timed.updateSettings(a.state.code, a.playerId, { mode: 'anidle-hard', rounds: 1, timerSeconds: 20 });
-    timed.setReady(a.state.code, a.playerId, true);
-    timed.setReady(a.state.code, b.playerId, true);
     timed.start(a.state.code, a.playerId, { ...init('TIMED_SECRET'), now: 0 });
     expect(timed.expire(a.state.code, 19_000)).toBe(false);
     expect(timed.expire(a.state.code, 20_000)).toBe(true);
@@ -224,8 +219,6 @@ describe('multiplayer room and round transitions', () => {
     expect(first.state.code).not.toBe(second.state.code);
     const guest = book.join(first.state.code, 'Pal');
     if ('error' in guest) throw new Error(guest.error);
-    book.setReady(first.state.code, first.playerId, true);
-    book.setReady(first.state.code, guest.playerId, true);
     book.start(first.state.code, first.playerId, init());
     expect(book.join(first.state.code, 'Late')).toEqual({ error: 'That match already started' });
     expect(book.project(second.state.code, second.playerId).phase).toBe('lobby');

@@ -117,11 +117,9 @@ export function AnidlePage() {
                   <button type="button" className="outlined" onClick={() => copyText(shareText(state)).then(() => setNote('Copied'))}>
                     Copy result
                   </button>
-                  {mode !== 'daily' && (
-                    <button type="button" className="solid" onClick={() => setRun((value) => value + 1)}>
-                      New run
-                    </button>
-                  )}
+                  <button type="button" className="solid" onClick={() => setRun((value) => value + 1)}>
+                    Play again
+                  </button>
                   {note && <span>{note}</span>}
                 </div>
               </div>

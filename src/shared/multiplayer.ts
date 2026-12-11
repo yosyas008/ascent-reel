@@ -80,7 +80,6 @@ interface PlayerInternal {
   id: string;
   name: string;
   color: string;
-  ready: boolean;
   connected: boolean;
   score: number;
   guesses: number;
@@ -121,7 +120,6 @@ export interface PublicPlayer {
   id: string;
   name: string;
   color: string;
-  ready: boolean;
   host: boolean;
   connected: boolean;
   score: number;
@@ -220,7 +218,7 @@ export function sanitizeSettings(input: Partial<RoomSettings> | null | undefined
   if (input && input.timerSeconds === null) timerSeconds = null;
   else if (input && typeof input.timerSeconds === 'number' && Number.isFinite(input.timerSeconds)) {
     timerSeconds = krillion ? clamp(Math.round(input.timerSeconds), 10, 90) : clamp(Math.round(input.timerSeconds), 20, 300);
-  } else timerSeconds = krillion ? 30 : mode === 'anidle-easy' || mode === 'anidle-hard' ? 180 : 60;
+  } else timerSeconds = krillion ? 25 : mode === 'anidle-easy' || mode === 'anidle-hard' ? 180 : 60;
   const category = (input?.category || 'mixed').toString().slice(0, 32);
   return { mode, rounds, timerSeconds, category };
 }
@@ -241,7 +239,6 @@ function blankPlayer(id: string, name: string, color: string): PlayerInternal {
     id,
     name,
     color,
-    ready: false,
     connected: true,
     score: 0,
     guesses: 0,
@@ -344,7 +341,6 @@ export class RoomBook {
     const player = room?.players.find((item) => item.id === playerId);
     if (!room || !player) return;
     player.connected = false;
-    player.ready = false;
     const live = connected(room);
     if (!live.length) {
       room.emptySince = now;
@@ -360,16 +356,6 @@ export class RoomBook {
     if (room.hostId !== playerId) return { error: 'Only the host can change settings' };
     if (room.phase !== 'lobby') return { error: 'Settings lock once the match starts' };
     room.settings = sanitizeSettings(settings);
-    for (const player of room.players) player.ready = false;
-    return { state: this.project(code, playerId) };
-  }
-
-  setReady(code: string, playerId: string, ready: boolean): { state: PublicState } | { error: string } {
-    const room = this.require(code, playerId);
-    if ('error' in room) return room;
-    if (room.phase !== 'lobby') return { error: 'The match has already started' };
-    const player = this.player(room, playerId);
-    player.ready = ready;
     return { state: this.project(code, playerId) };
   }
 
@@ -380,7 +366,6 @@ export class RoomBook {
     if (room.phase !== 'lobby') return { error: 'Match already started' };
     const live = connected(room);
     if (live.length < 2) return { error: 'Need at least two players' };
-    if (!live.every((player) => player.ready)) return { error: 'Everyone needs to ready up' };
     room.roundIndex = 0;
     for (const player of room.players) player.score = 0;
     this.begin(room, init);
@@ -509,7 +494,6 @@ export class RoomBook {
     room.presentation = { ...EMPTY_PRESENTATION };
     room.deadline = null;
     for (const player of room.players) {
-      player.ready = false;
       player.score = 0;
       player.guesses = 0;
       player.solved = false;
@@ -559,7 +543,6 @@ export class RoomBook {
           id: player.id,
           name: player.name,
           color: player.color,
-          ready: player.ready,
           host: player.id === room.hostId,
           connected: player.connected,
           score: player.score,

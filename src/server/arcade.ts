@@ -178,7 +178,9 @@ export function createArcade(data: Dataset) {
       limit: CLASSIC_GUESS_LIMIT,
       blur: open ? 0 : step.blur,
       zoom: open ? 1 : step.zoom,
-      frames: open ? Math.max(1, session.frameUrls.length) : step.frames || (session.mode === 'character' ? 1 : 0),
+      frames: open
+        ? Math.max(1, session.frameUrls.length)
+        : Math.min(Math.max(1, session.frameUrls.length), step.frames || (session.mode === 'character' ? 1 : 0)),
       clipSeconds: open ? 30 : step.clipSeconds,
       focusX: session.focusX,
       focusY: session.focusY,
@@ -334,24 +336,25 @@ export function createArcade(data: Dataset) {
       return classicState(session);
     },
 
-    guessClassic(sessionId: string, pick: { animeId?: number; characterId?: number }): ClassicState {
+    guessClassic(sessionId: string, pick: { animeId?: number; characterId?: number; skip?: boolean; giveUp?: boolean }): ClassicState {
       const session = requireClassic(sessionId);
       if (session.solved || session.failed) return classicState(session);
-      if (session.mode === 'character') {
-        const ref = data.characters.find((item) => item.character.id === pick.characterId);
-        if (!ref) throw new GameError('Pick a character from the list.');
-        const label = ref.character.name;
-        if (session.tries.includes(label)) throw new GameError('You already tried that character.');
-        session.tries.push(label);
-        if (ref.character.id === session.character?.id) {
-          session.solved = true;
-          session.note = null;
-        } else {
-          session.wrong += 1;
-          session.note = ref.anime.id === session.anime.id ? 'Right series. Wrong face.' : null;
-          if (session.wrong >= CLASSIC_GUESS_LIMIT) session.failed = true;
-        }
+      if (pick.giveUp) {
+        session.failed = true;
+        session.note = null;
         return classicState(session);
+      }
+      if (pick.skip) {
+        session.wrong += 1;
+        session.tries.push(`Skipped ${session.wrong}`);
+        session.note = null;
+        if (session.wrong >= CLASSIC_GUESS_LIMIT) session.failed = true;
+        return classicState(session);
+      }
+      if (session.mode === 'character' && pick.characterId && !pick.animeId) {
+        const ref = data.characters.find((item) => item.character.id === pick.characterId);
+        if (!ref) throw new GameError('Pick a title from the list.');
+        pick = { ...pick, animeId: ref.anime.id };
       }
       const guess = data.byId.get(Number(pick.animeId));
       if (!guess) throw new GameError('Pick a title from the list.');
@@ -389,7 +392,7 @@ export function createArcade(data: Dataset) {
         index: 0,
         best: null,
         totalMeters: 0,
-        deadline: input.untimed ? null : Date.now() + 30_000,
+        deadline: input.untimed ? null : Date.now() + 25_000,
         last: null,
         tick: 0,
         results: [],
@@ -489,7 +492,7 @@ function finishPrompt(session: Extract<Session, { kind: 'krillion' }>): Krillion
     session.over = true;
     session.deadline = null;
   } else {
-    session.deadline = session.untimed ? null : Date.now() + 30_000;
+    session.deadline = session.untimed ? null : Date.now() + 25_000;
   }
   return {
     sessionId: session.id,
@@ -538,7 +541,10 @@ async function buildClassic(data: Dataset, mode: ClassicMode, variant: ClassicVa
       variant,
       anime: ref.anime,
       character: ref.character,
-      frameUrls: [ref.character.image || ref.anime.cover || ''].filter(Boolean),
+      frameUrls: (() => {
+        const portraits = ref.anime.characters.map((item) => item.image).filter((url): url is string => Boolean(url)).slice(0, 4);
+        return portraits.length ? portraits : [ref.anime.cover].filter((url): url is string => Boolean(url));
+      })(),
       audioUrl: null,
       focusX: 50,
       focusY: 18,

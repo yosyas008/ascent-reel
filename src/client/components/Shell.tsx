@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { utcDate } from '../../shared/text';
 import { loadStats } from '../stats';
 
 const LINKS = [
@@ -80,6 +81,7 @@ export function Shell() {
   const [open, setOpen] = useState(false);
   const krillion = location.pathname.startsWith('/krillion');
   const score = stats.anidle.best + stats.classic.best;
+  const playedToday = stats.anidle.lastPlay === utcDate();
 
   if (krillion) {
     return (
@@ -116,12 +118,12 @@ export function Shell() {
             Stats
           </NavLink>
           <p className="today-score">
-            Today score
-            <strong>
-              <span>{score.toLocaleString()}</span> / 100 000
-            </strong>
+            Daily Anidle
+            <strong>{playedToday ? 'Played today' : 'Not played today'}</strong>
           </p>
-          <p className="streak-note">{stats.anidle.streak} day Anidle streak</p>
+          <p className="streak-note">
+            {stats.anidle.streak} day streak · best {score.toLocaleString()}
+          </p>
         </div>
       </aside>
       <div className="stage-col">

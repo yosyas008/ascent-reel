@@ -89,14 +89,14 @@ describe('krillion rarity scoring', () => {
     expect(tierForPoints(92).label).toBe('Celestial Peak');
   });
 
-  it('places totals on the ascent zones', () => {
-    expect(zoneForMeters(0).label).toBe('Base Camp');
-    expect(zoneForMeters(1399).label).toBe('Base Camp');
-    expect(zoneForMeters(1400).label).toBe('Sakura Trail');
-    expect(zoneForMeters(2400).label).toBe('Shrine Ridge');
-    expect(zoneForMeters(3400).label).toBe('Summit Certified');
-    expect(zoneForMeters(5200).label).toBe('Celestial Peak');
-    expect(zoneForMeters(7000).id).toBe('celestial');
+  it('places totals on the ocean depth zones', () => {
+    expect(zoneForMeters(0).label).toBe('Sunlight Zone');
+    expect(zoneForMeters(1399).label).toBe('Sunlight Zone');
+    expect(zoneForMeters(1400).label).toBe('Twilight Zone');
+    expect(zoneForMeters(2400).label).toBe('Midnight Zone');
+    expect(zoneForMeters(3400).label).toBe('Abyssal Zone');
+    expect(zoneForMeters(5200).label).toBe('Hadal Trench');
+    expect(zoneForMeters(7000).id).toBe('hadal');
   });
 
   it('lists answers that would have climbed higher', () => {

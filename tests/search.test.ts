@@ -58,11 +58,16 @@ describe('search and classic reveal', () => {
     const later = revealStep('screenshot', 'easy', 3);
     expect(later.blur).toBeLessThan(first.blur);
     expect(later.frames).toBeGreaterThanOrEqual(first.frames);
-    expect(revealStep('screenshot', 'hard', 2).frames).toBe(1);
+    expect(revealStep('screenshot', 'hard', 2).frames).toBe(2);
+    expect(revealStep('character', 'easy', 0).frames).toBe(1);
+    expect(revealStep('character', 'easy', 2).frames).toBe(3);
+    expect(revealStep('opening', 'easy', 0).clipSeconds).toBe(2);
+    expect(revealStep('opening', 'easy', 1).clipSeconds).toBe(4);
     expect(revealStep('opening', 'easy', 0).clipSeconds).toBeLessThan(revealStep('opening', 'easy', 4).clipSeconds);
     expect(classicHints('character', 'easy', 1).role).toBe(true);
     expect(classicHints('character', 'hard', 1).role).toBe(false);
-    expect(classicHints('character', 'hard', 5).series).toBe(true);
+    expect(classicHints('character', 'hard', 5).series).toBe(false);
+    expect(classicHints('character', 'hard', 5).studio).toBe(true);
     expect(classicHints('opening', 'hard', 3).year).toBe(false);
     expect(classicHints('opening', 'hard', 4).year).toBe(true);
   });
