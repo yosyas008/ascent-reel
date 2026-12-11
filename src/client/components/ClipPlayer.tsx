@@ -66,6 +66,11 @@ export function ClipPlayer({
       ) : (
         <audio key={sessionKey} ref={media as RefObject<HTMLAudioElement>} src={src} preload="metadata" />
       )}
+      {playing && (
+        <div className="eq" aria-hidden="true">
+          <i /><i /><i /><i /><i />
+        </div>
+      )}
       <div className="clip-controls">
         <button type="button" className="clip-play" onClick={toggle}>
           {playing ? 'Pause' : 'Play'}

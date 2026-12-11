@@ -105,7 +105,7 @@ export function AnidlePage() {
             coverUrl={state.hints.showCover || done ? `/api/media/session/${state.sessionId}/cover` : null}
           />
           {done && state.answer && (
-            <article className="result-card" data-testid="solved-banner">
+            <article className={`result-card ${state.solved ? 'victory' : ''}`} data-testid="solved-banner">
               <RemoteImage src={state.answer.cover} alt="" />
               <div>
                 <h2>{state.solved ? state.answer.title : `The answer was ${state.answer.title}`}</h2>

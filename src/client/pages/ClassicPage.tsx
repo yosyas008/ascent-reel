@@ -35,6 +35,7 @@ export function ClassicPage() {
   const [state, setState] = useState<ClassicState | null>(null);
   const [error, setError] = useState('');
   const [run, setRun] = useState(0);
+  const [shake, setShake] = useState(false);
 
   useEffect(() => {
     let cancel = false;
@@ -52,6 +53,16 @@ export function ClassicPage() {
       cancel = true;
     };
   }, [mode, variant, run]);
+
+  useEffect(() => {
+    if (!state?.tries.length || state.solved) {
+      setShake(false);
+      return undefined;
+    }
+    setShake(true);
+    const id = window.setTimeout(() => setShake(false), 420);
+    return () => window.clearTimeout(id);
+  }, [state?.tries.length, state?.solved]);
 
   useEffect(() => {
     if (!state || variant !== 'daily') return;
@@ -93,7 +104,7 @@ export function ClassicPage() {
           <h2 className="round-title">
             Round 1 <span className="chip">{variantLabel(variant)}</span>
           </h2>
-          <div className="stage" data-testid="classic-stage">
+          <div className={shake ? 'stage shake' : 'stage'} data-testid="classic-stage">
             {audio ? (
               state.hasAudio ? (
                 <ClipPlayer

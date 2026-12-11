@@ -4,6 +4,7 @@ import type { KrillionScore, KrillionState } from '../../shared/api';
 import { CATEGORIES, KRILLION_SECONDS, TIERS, ZONES } from '../../shared/krillion';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
+import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
 import { recordDaily } from '../stats';
 
 const TIER_COLOR: Record<string, string> = {
@@ -153,15 +154,21 @@ export function KrillionPage() {
 
   const zone = state ? ZONES.find((item) => item.id === state.zone.id) ?? ZONES[0] : ZONES[0];
   const meters = state?.totalMeters ?? 0;
-  const hot = seconds !== null && seconds <= 8;
+  const hot = seconds !== null && seconds <= 6;
   const fuse = seconds === null ? 100 : Math.max(0, Math.min(100, (seconds / CLOCK) * 100));
   const score = Math.round(meters / 10);
   const tier = landed ? TIERS.find((item) => item.id === landed.tier) : null;
   const tierColor = landed ? TIER_COLOR[landed.tier] || '#ffd166' : '#3d4f6e';
 
   return (
-    <section className="ds-root" data-phase={state?.over ? 'results' : landed || timedOut ? 'feedback' : state ? 'answering' : 'intro'}>
+    <section
+      className={`ds-root ${landed ? 'ds-diving' : ''} ${hot ? 'ds-hot' : ''}`}
+      data-phase={state?.over ? 'results' : landed || timedOut ? 'feedback' : state ? 'answering' : 'intro'}
+      data-zone={zone.id}
+    >
+      <div className={`ds-edge ${hot ? 'danger' : ''}`} aria-hidden="true" />
       <div className="ds-sea" aria-hidden="true">
+        <DiveBubbles fast={Boolean(landed)} />
         <div className="ds-waterline" />
         {!state && (
           <div className="ds-boat">
@@ -179,7 +186,7 @@ export function KrillionPage() {
             {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
           </span>
         ))}
-        <span className="ds-you" style={{ top: `${6 + (Math.min(RULER_MAX, meters) / RULER_MAX) * 88}%` }}>
+        <span className={`ds-you ${landed ? 'arrive' : ''}`} style={{ top: `calc(${Math.min(1, meters / RULER_MAX)} * (100% - 22px))` }}>
           YOU
         </span>
       </div>
@@ -187,9 +194,7 @@ export function KrillionPage() {
         <header className="ds-hud">
           <div className="ds-pod">
             <span className="label">Depth</span>
-            <strong className="ds-depth-num" data-testid="krillion-meters">
-              {meters.toLocaleString()}m
-            </strong>
+            <DepthReadout meters={meters} testId="krillion-meters" />
             <span className="zone">{zone.label}</span>
           </div>
           <div className="ds-progress">
@@ -212,7 +217,13 @@ export function KrillionPage() {
       <div className="ds-stage">
         {!state && (
           <div className="ds-intro">
-            <h1 className="ds-title">Krillion</h1>
+            <h1 className="ds-title">
+              {'Krillion'.split('').map((letter, index) => (
+                <span key={letter + index} style={{ animationDelay: `${index * 0.12}s` }}>
+                  {letter}
+                </span>
+              ))}
+            </h1>
             <p className="ds-tagline">The daily dive</p>
             <p className="ds-subline">7 prompts · 25 seconds each · rarer answers sink deeper</p>
             <div className="ds-modes">
@@ -262,7 +273,7 @@ export function KrillionPage() {
         )}
         {error && <p className="warn ds-warn">{error}</p>}
         {state && !state.over && (landed || timedOut) && (
-          <div className="ds-landed" style={{ ['--tc' as string]: tierColor }}>
+          <div className={`ds-landed ${(landed?.points ?? 0) >= 68 ? 'rare' : ''}`} style={{ ['--tc' as string]: tierColor }}>
             <p className="tname">{landed ? landed.tierLabel : 'Nothing landed'}</p>
             {landed && <p className="tans">“{landed.name}”</p>}
             <p className="tpts">
@@ -276,6 +287,7 @@ export function KrillionPage() {
         )}
         {state && !state.over && state.prompt && !landed && !timedOut && (
           <form
+            key={state.prompt.id}
             className={shake ? 'ds-card shake' : 'ds-card'}
             data-testid="shake"
             onSubmit={(event) => {

@@ -80,6 +80,7 @@ export function Shell() {
   const stats = loadStats();
   const [open, setOpen] = useState(false);
   const krillion = location.pathname.startsWith('/krillion');
+  const play = location.pathname.startsWith('/play');
   const score = stats.anidle.best + stats.classic.best;
   const playedToday = stats.anidle.lastPlay === utcDate();
 
@@ -126,13 +127,13 @@ export function Shell() {
           </p>
         </div>
       </aside>
-      <div className="stage-col">
-        <main className="game-column">
+      <div className={play ? 'stage-col stage-fill' : 'stage-col'}>
+        <main className={play ? 'game-column game-fill' : 'game-column'}>
           <Outlet />
         </main>
-        <footer className="footer-note">
+        {!play && <footer className="footer-note">
           © {new Date().getFullYear()} Ascent Reel · Unofficial fan arcade. Catalog from AniList. Theme audio from the AnimeThemes CDN when a track is published there.
-        </footer>
+        </footer>}
       </div>
     </div>
   );

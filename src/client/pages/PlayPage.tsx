@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { CATEGORIES, tierForPoints } from '../../shared/krillion';
 import type { PublicState, RoomSettings } from '../../shared/multiplayer';
 import { AnidleBoard } from '../components/AnidleBoard';
+import { DepthReadout, DiveBubbles } from '../components/DepthReadout';
 import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
@@ -58,6 +59,8 @@ export function PlayPage() {
   const joined = useRef(false);
   const nameRef = useRef(name);
   const lockedNonce = useRef(-1);
+  const pulseMarks = useRef<Record<string, string>>({});
+  const [pulseId, setPulseId] = useState<string | null>(null);
   nameRef.current = name;
   const seconds = useSeconds(state?.deadline ?? null);
 
@@ -92,6 +95,20 @@ export function PlayPage() {
       sendRoom({ type: 'rejoin', code: pathCode, playerId: memory.playerId });
     }
   }, [pathCode]);
+
+  useEffect(() => {
+    if (!state) return undefined;
+    let next: string | null = null;
+    for (const player of state.players) {
+      const mark = `${player.score}:${player.guesses}:${player.solved}`;
+      if (pulseMarks.current[player.id] && pulseMarks.current[player.id] !== mark) next = player.id;
+      pulseMarks.current[player.id] = mark;
+    }
+    if (!next) return undefined;
+    setPulseId(next);
+    const timer = window.setTimeout(() => setPulseId(null), 700);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
   const [draft, setDraft] = useState<RoomSettings>(state?.settings ?? { mode: 'anidle-easy', rounds: 3, timerSeconds: 180, category: 'mixed' });
   useEffect(() => {
@@ -148,7 +165,7 @@ export function PlayPage() {
   const audio = settings.mode === 'opening' || settings.mode === 'ending';
   const visual = settings.mode === 'screenshot' || settings.mode === 'character';
   const clock = settings.timerSeconds || 25;
-  const hot = seconds !== null && seconds <= 8;
+  const hot = seconds !== null && seconds <= 6;
   const fuse = seconds === null ? 100 : Math.max(0, Math.min(100, (seconds / clock) * 100));
   const depth = you?.score ?? 0;
   const tier = tierForPoints(state.you.krillionPoints || 1);
@@ -156,7 +173,7 @@ export function PlayPage() {
 
   return (
     <section className="mp">
-      <header className="mp-bar">
+      <header className={playing && krillion ? 'mp-bar slim' : 'mp-bar'}>
         <div>
           <p className="kicker">Room</p>
           <div className="mp-code" data-testid="room-code">
@@ -169,7 +186,7 @@ export function PlayPage() {
         </div>
         <ul className="mp-players">
           {state.players.map((player) => (
-            <li key={player.id} data-testid="player-row">
+            <li key={player.id} data-testid="player-row" className={pulseId === player.id ? 'mp-pulse' : ''}>
               <i style={{ background: player.color }} />
               <span>
                 {player.name}
@@ -268,8 +285,10 @@ export function PlayPage() {
       <div className="mp-stage">
         {state.phase === 'lobby' && <p className="lede">The host picks a mode and starts. Everyone plays the same mystery.</p>}
         {playing && krillion && (
-          <div className="ds-root ds-embed" data-phase={matched ? 'feedback' : 'answering'}>
+          <div className={`ds-root ds-embed ${matched ? 'ds-diving' : ''} ${hot ? 'ds-hot' : ''}`} data-phase={matched ? 'feedback' : 'answering'}>
+            <div className={`ds-edge ${hot ? 'danger' : ''}`} aria-hidden="true" />
             <div className="ds-sea" aria-hidden="true">
+              <DiveBubbles fast={matched} />
               <div className="ds-waterline" />
             </div>
             <div className="ds-scan" aria-hidden="true" />
@@ -279,14 +298,14 @@ export function PlayPage() {
                   {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
                 </span>
               ))}
-              <span className="ds-you" style={{ top: `calc(${Math.min(1, depth / 7000)} * (100% - 22px))` }}>
+              <span className={`ds-you ${matched ? 'arrive' : ''}`} style={{ top: `calc(${Math.min(1, depth / 7000)} * (100% - 22px))` }}>
                 YOU
               </span>
             </div>
             <header className="ds-hud">
               <div className="ds-pod">
                 <span className="label">Depth</span>
-                <strong className="ds-depth-num">{depth.toLocaleString()}m</strong>
+                <DepthReadout meters={depth} />
               </div>
               <div className="ds-progress">
                 <div className="ds-dots">
@@ -305,7 +324,7 @@ export function PlayPage() {
             </header>
             <div className="ds-stage">
               {matched && state.you.krillionName ? (
-                <div className="ds-landed" style={{ ['--tc' as string]: TIER_COLOR[tier.id] || '#ffd166' }}>
+                <div className={`ds-landed ${(state.you.krillionPoints ?? 0) >= 68 ? 'rare' : ''}`} style={{ ['--tc' as string]: TIER_COLOR[tier.id] || '#ffd166' }}>
                   <p className="tname">{tier.label}</p>
                   <p className="tans">“{state.you.krillionName}”</p>
                   <p className="tpts">
@@ -314,7 +333,7 @@ export function PlayPage() {
                   <p className="tsub">{tier.blurb}</p>
                 </div>
               ) : (
-                <div className={state.you.feedback === 'miss' ? 'ds-card shake' : 'ds-card'}>
+                <div key={state.prompt} className={state.you.feedback === 'miss' ? 'ds-card shake' : 'ds-card'}>
                   <p className="rnd">Prompt {state.roundIndex + 1} of {state.roundCount}</p>
                   <h2 className="prompt" data-testid="round-prompt">
                     {state.prompt}
@@ -420,7 +439,7 @@ export function PlayPage() {
           </div>
         )}
         {(state.phase === 'reveal' || state.phase === 'finished') && (
-          <article className="result-card text-only">
+          <article className="result-card text-only rise">
             <div>
               <h2>{state.revealLabel}</h2>
               {state.revealSub && <p>{state.revealSub}</p>}
