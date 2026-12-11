@@ -6,7 +6,7 @@ import { AnidleBoard } from '../components/AnidleBoard';
 import { ClipPlayer } from '../components/ClipPlayer';
 import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
-import { holdRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
+import { clearRoomState, holdRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
 
 const MODES: { id: RoomSettings['mode']; label: string }[] = [
   { id: 'anidle-easy', label: 'Anidle Easy' },
@@ -17,6 +17,8 @@ const MODES: { id: RoomSettings['mode']; label: string }[] = [
   { id: 'opening', label: 'Guess the Opening' },
   { id: 'ending', label: 'Guess the Ending' },
 ];
+
+const RULER_TICKS = [0, 1000, 1400, 2000, 2400, 3000, 3400, 4000, 5000, 5200, 6000, 7000];
 
 const TIER_COLOR: Record<string, string> = {
   mainstream: '#d7e1f2',
@@ -91,6 +93,11 @@ export function PlayPage() {
     }
   }, [pathCode]);
 
+  const [draft, setDraft] = useState<RoomSettings>(state?.settings ?? { mode: 'anidle-easy', rounds: 3, timerSeconds: 180, category: 'mixed' });
+  useEffect(() => {
+    if (state?.settings) setDraft(state.settings);
+  }, [state?.settings]);
+
   function create() {
     setError('');
     resetRoom();
@@ -100,7 +107,7 @@ export function PlayPage() {
 
   function join() {
     setError('');
-    resetRoom();
+    clearRoomState();
     joined.current = true;
     sendRoom({ type: 'join', code: joinCode, name: name || 'Guest' });
   }
@@ -134,7 +141,7 @@ export function PlayPage() {
 
   const you = state.players.find((player) => player.id === state.youId);
   const host = Boolean(you?.host);
-  const settings = state.settings;
+  const settings = draft ?? state.settings;
   const playing = state.phase === 'playing';
   const anidle = settings.mode === 'anidle-easy' || settings.mode === 'anidle-hard';
   const krillion = settings.mode === 'krillion';
@@ -182,18 +189,17 @@ export function PlayPage() {
             <label>
               Mode
               <select
-                value={settings.mode}
+                value={draft.mode}
                 onChange={(event) => {
                   const mode = event.target.value as RoomSettings['mode'];
-                  sendRoom({
-                    type: 'settings',
-                    settings: {
-                      ...settings,
-                      mode,
-                      rounds: mode === 'krillion' ? 7 : 3,
-                      timerSeconds: mode === 'krillion' ? 25 : mode.startsWith('anidle') ? 180 : 60,
-                    },
-                  });
+                  const next: RoomSettings = {
+                    ...draft,
+                    mode,
+                    rounds: mode === 'krillion' ? 7 : 3,
+                    timerSeconds: mode === 'krillion' ? 25 : mode.startsWith('anidle') ? 180 : 60,
+                  };
+                  setDraft(next);
+                  sendRoom({ type: 'settings', settings: next });
                 }}
               >
                 {MODES.map((mode) => (
@@ -209,14 +215,40 @@ export function PlayPage() {
                 type="number"
                 min={settings.mode === 'krillion' ? 3 : 1}
                 max={settings.mode === 'krillion' ? 7 : 5}
-                value={settings.rounds}
-                onChange={(event) => sendRoom({ type: 'settings', settings: { ...settings, rounds: Number(event.target.value) } })}
+                value={draft.rounds}
+                onChange={(event) => {
+                  const next: RoomSettings = { ...draft, rounds: Number(event.target.value) };
+                  setDraft(next);
+                  sendRoom({ type: 'settings', settings: next });
+                }}
+              />
+            </label>
+            <label>
+              Timer seconds
+              <input
+                type="number"
+                min={0}
+                max={300}
+                value={draft.timerSeconds ?? 0}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  const next: RoomSettings = { ...draft, timerSeconds: value <= 0 ? null : value };
+                  setDraft(next);
+                  sendRoom({ type: 'settings', settings: next });
+                }}
               />
             </label>
             {settings.mode === 'krillion' && (
               <label>
                 Category
-                <select value={settings.category} onChange={(event) => sendRoom({ type: 'settings', settings: { ...settings, category: event.target.value } })}>
+                <select
+                  value={draft.category}
+                  onChange={(event) => {
+                    const next: RoomSettings = { ...draft, category: event.target.value };
+                    setDraft(next);
+                    sendRoom({ type: 'settings', settings: next });
+                  }}
+                >
                   <option value="mixed">Mixed</option>
                   {CATEGORIES.map((category) => (
                     <option key={category.id} value={category.id}>
@@ -242,7 +274,12 @@ export function PlayPage() {
             </div>
             <div className="ds-scan" aria-hidden="true" />
             <div className="ds-ruler" aria-hidden="true">
-              <span className="ds-you" style={{ top: `${6 + (Math.min(7000, depth) / 7000) * 88}%` }}>
+              {RULER_TICKS.map((tick) => (
+                <span key={tick} className="ds-tick" style={{ top: tick === 0 ? '12px' : `${(tick / 7000) * 100}%` }}>
+                  {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
+                </span>
+              ))}
+              <span className="ds-you" style={{ top: `calc(${Math.min(1, depth / 7000)} * (100% - 22px))` }}>
                 YOU
               </span>
             </div>

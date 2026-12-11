@@ -498,10 +498,22 @@ export class RoomBook {
       player.guesses = 0;
       player.solved = false;
       player.roundMeters = 0;
+      player.solvedAt = null;
       player.rows = [];
-      player.historyLabels = [];
-      player.krillionName = null;
+      player.ranges = null;
+      player.seasonsLeft = [];
+      player.known = { studios: [], genres: [], tags: [] };
+      player.hintTags = [];
+      player.synopsis = null;
+      player.showCover = false;
+      player.suggestion = null;
+      player.suggestions = [];
       player.feedback = null;
+      player.feedbackNonce = 0;
+      player.krillionName = null;
+      player.krillionPoints = 0;
+      player.historyLabels = [];
+      player.view = { blur: 0, zoom: 1, frames: 0, clipSeconds: 0, extraHints: [] };
     }
     return { state: this.project(code, playerId) };
   }

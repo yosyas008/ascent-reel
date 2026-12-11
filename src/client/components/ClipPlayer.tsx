@@ -16,6 +16,16 @@ export function ClipPlayer({
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
+    return () => {
+      const node = media.current;
+      if (!node) return;
+      node.pause();
+      node.removeAttribute('src');
+      node.load();
+    };
+  }, []);
+
+  useEffect(() => {
     const node = media.current;
     if (!node) return undefined;
     const onTime = () => {

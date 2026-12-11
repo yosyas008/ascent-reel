@@ -258,7 +258,7 @@ async function main(): Promise<void> {
     const media = book.mediaOf(req.params.code.toUpperCase());
     const url = media?.secret?.audioUrl;
     if (!media || media.phase === 'lobby' || !url) {
-      res.status(404).json({ error: 'No theme for this round' });
+      res.status(204).end();
       return;
     }
     try {
@@ -302,7 +302,14 @@ async function main(): Promise<void> {
         res.status(404).json({ error: 'missing' });
         return;
       }
-      res.json({ label: media.secret.label, animeId: media.secret.animeId ?? null, characterId: media.secret.characterId ?? null });
+      const anime = media.secret.animeId ? data.byId.get(media.secret.animeId) : undefined;
+      res.json({
+        label: media.secret.label,
+        title: anime ? anime.titles.english || anime.titles.romaji : null,
+        animeId: media.secret.animeId ?? null,
+        characterId: media.secret.characterId ?? null,
+        answers: (media.secret.answers ?? []).map((answer) => answer.name),
+      });
     });
   }
 

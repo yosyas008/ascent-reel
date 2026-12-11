@@ -223,5 +223,114 @@ describe('multiplayer room and round transitions', () => {
     expect(book.join(first.state.code, 'Late')).toEqual({ error: 'That match already started' });
     expect(book.project(second.state.code, second.playerId).phase).toBe('lobby');
     expect(speedScore(1, 30)).toBeGreaterThan(speedScore(4, 30));
+    expect(book.join('ZZZZ', 'Nobody')).toEqual({ error: 'Room not found' });
+  });
+
+  it('plays every mode through a guess, reveal, scoreboard, and rematch', () => {
+    const modes = ['anidle-easy', 'anidle-hard', 'screenshot', 'character', 'opening', 'ending', 'krillion'] as const;
+    for (const mode of modes) {
+      const book = new RoomBook(() => 0.15);
+      const host = book.create('Host');
+      const guest = book.join(host.state.code, 'Guest');
+      if ('error' in guest) throw new Error(guest.error);
+      const code = host.state.code;
+      const rounds = mode === 'krillion' ? 3 : 1;
+      const configured = book.updateSettings(code, host.playerId, { mode, rounds, timerSeconds: mode === 'krillion' ? 25 : 60, category: 'mixed' });
+      if ('error' in configured) throw new Error(configured.error);
+      expect(configured.state.settings.mode).toBe(mode);
+
+      const started = book.start(code, host.playerId, {
+        ...init(`${mode}-secret`),
+        presentation: {
+          prompt: `${mode} prompt`,
+          hint: 'a hint',
+          media: mode === 'opening' || mode === 'ending' ? 'audio' : mode === 'krillion' ? 'none' : 'frames',
+          focusX: 50,
+          focusY: 40,
+          category: null,
+        },
+        view: {
+          blur: 1,
+          zoom: 1.06,
+          frames: mode === 'screenshot' || mode === 'character' ? 1 : 0,
+          clipSeconds: mode === 'opening' || mode === 'ending' ? 2 : 0,
+          extraHints: [],
+        },
+        now: 5_000,
+      });
+      if ('error' in started) throw new Error(`${mode} ${started.error}`);
+      expect(started.state.phase).toBe('playing');
+      expect(started.state.prompt).toBe(`${mode} prompt`);
+      expect(book.project(code, guest.playerId).prompt).toBe(`${mode} prompt`);
+
+      if (mode === 'krillion') {
+        const miss = book.applyProgress(code, host.playerId, { label: 'nope', correct: false, miss: true, now: 6_000 });
+        if ('error' in miss) throw new Error(miss.error);
+        expect(miss.state.you.feedback).toBe('miss');
+        expect(book.project(code, guest.playerId).players.find((player) => player.id === host.playerId)?.guesses).toBe(1);
+        const scored = book.applyProgress(code, host.playerId, { label: 'Rare Name', correct: false, meters: 420, points: 42, now: 7_000 });
+        if ('error' in scored) throw new Error(scored.error);
+        expect(scored.state.you.krillionMeters).toBe(420);
+        expect(book.project(code, guest.playerId).players.find((player) => player.id === host.playerId)?.score).toBe(420);
+        book.applyProgress(code, guest.playerId, { label: 'Other', correct: false, meters: 80, points: 8, now: 8_000 });
+        book.lock(code, host.playerId);
+        const revealed = book.lock(code, guest.playerId);
+        if ('error' in revealed) throw new Error(revealed.error);
+        expect(revealed.state.phase).toBe('reveal');
+        expect(revealed.state.revealLabel).toBe(`${mode}-secret`);
+        expect(book.applyProgress(code, host.playerId, { label: 'late', correct: false, miss: true, now: 9_000 })).toEqual({ error: 'Round is not live' });
+        const lobby = book.rematch(code, host.playerId);
+        if ('error' in lobby) throw new Error(lobby.error);
+        expect(lobby.state.phase).toBe('lobby');
+        expect(lobby.state.prompt).toBe('');
+        expect(lobby.state.players.every((player) => player.score === 0 && player.guesses === 0)).toBe(true);
+        expect(book.rematch(code, guest.playerId)).toEqual({ error: 'Only the host can rematch' });
+        continue;
+      }
+
+      const missed = book.applyProgress(code, host.playerId, {
+        label: 'Wrong title',
+        correct: false,
+        miss: true,
+        now: 6_000,
+        view: { blur: 0, zoom: 1, frames: 2, clipSeconds: 4, extraHints: ['Year: 2013'] },
+      });
+      if ('error' in missed) throw new Error(missed.error);
+      expect(missed.state.you.view.clipSeconds).toBe(4);
+      expect(missed.state.phase).toBe('playing');
+      expect(book.project(code, guest.playerId).you.view.frames).toBe(mode === 'screenshot' || mode === 'character' ? 1 : 0);
+
+      const solved = book.applyProgress(code, host.playerId, { label: `${mode}-secret`, correct: true, now: 7_000 });
+      if ('error' in solved) throw new Error(solved.error);
+      expect(solved.state.phase).toBe('playing');
+      expect(solved.state.you.feedback).toBe('correct');
+      expect(book.project(code, guest.playerId).players.find((player) => player.id === host.playerId)?.score).toBeGreaterThan(0);
+
+      const done = book.applyProgress(code, guest.playerId, { label: `${mode}-secret`, correct: true, now: 8_000 });
+      if ('error' in done) throw new Error(done.error);
+      expect(done.state.phase).toBe('reveal');
+      expect(done.state.revealLabel).toBe(`${mode}-secret`);
+      expect(done.state.players.every((player) => player.revealAnswer)).toBe(true);
+
+      const finished = book.next(code, host.playerId, null);
+      if ('error' in finished) throw new Error(finished.error);
+      expect(finished.state.phase).toBe('finished');
+      const lobby = book.rematch(code, host.playerId);
+      if ('error' in lobby) throw new Error(lobby.error);
+      expect(lobby.state.phase).toBe('lobby');
+      expect(lobby.state.players.every((player) => player.score === 0 && player.guesses === 0)).toBe(true);
+      expect(lobby.state.you.view.frames).toBe(0);
+    }
+  });
+
+  it('makes the other player host when the host disconnects', () => {
+    const book = new RoomBook(() => 0.25);
+    const host = book.create('Host');
+    const guest = book.join(host.state.code, 'Guest');
+    if ('error' in guest) throw new Error(guest.error);
+    book.disconnect(host.state.code, host.playerId);
+    const view = book.project(host.state.code, guest.playerId);
+    expect(view.players.find((player) => player.id === guest.playerId)?.host).toBe(true);
+    expect(view.players.find((player) => player.id === host.playerId)?.connected).toBe(false);
   });
 });

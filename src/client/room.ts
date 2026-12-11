@@ -98,8 +98,12 @@ export function subscribeRoom(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-export function resetRoom(): void {
+export function clearRoomState(): void {
   lastState = null;
+}
+
+export function resetRoom(): void {
+  clearRoomState();
   const current = socket;
   socket = null;
   current?.close();
