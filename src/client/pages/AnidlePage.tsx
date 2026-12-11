@@ -5,6 +5,7 @@ import type { AnidleMode } from '../../shared/types';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
 import { AnidleBoard } from '../components/AnidleBoard';
+import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
 import { recordDaily } from '../stats';
 
@@ -24,6 +25,12 @@ function shareText(state: AnidleState): string {
   const headline = state.solved ? `Solved in ${state.guesses}` : 'Did not solve';
   return `Ascent Reel · Anidle ${state.mode}\n${headline}\n${rows}`;
 }
+
+const TITLES: Record<AnidleMode, string> = {
+  daily: 'Daily',
+  easy: 'Unlimited Easy',
+  hard: 'Unlimited Hard Mode',
+};
 
 export function AnidlePage() {
   const params = useParams();
@@ -67,28 +74,28 @@ export function AnidlePage() {
   }
 
   const done = Boolean(state?.solved || state?.gaveUp);
+  const heading = !state || state.guesses === 0 ? 'Enter a first guess to start' : `Guess ${state.guesses}${done ? '' : ''}`;
 
   return (
-    <section>
-      <div className="page-head">
-        <div>
-          <p className="kicker">Anidle</p>
-          <h1>{mode === 'daily' ? 'Daily deduction' : mode === 'easy' ? 'Unlimited easy' : 'Unlimited hard'}</h1>
-          <p className="lede">{state?.blurb}</p>
-        </div>
-        <div className="segmented" data-testid="anidle-mode">
+    <section className="anidle-page">
+      <header className="stage-head">
+        <h1 className="page-title">Anidle</h1>
+        <p className="mode-kicker">{TITLES[mode]}</p>
+        <div className="mode-switch" data-testid="anidle-mode">
           <NavLink to="/anidle/daily">Daily</NavLink>
           <NavLink to="/anidle/easy">Easy</NavLink>
           <NavLink to="/anidle/hard">Hard</NavLink>
         </div>
-      </div>
+      </header>
       {error && <p className="warn">{error}</p>}
+      {!state && !error && <p className="hint-note">Loading the mystery…</p>}
       {state && (
         <>
+          <h2 className="round-title">{heading}</h2>
           <p className="hint-note" data-testid="hint-note">
-            {state.hints.tags.length > 0 && <span>Tags: {state.hints.tags.join(', ')}</span>}
-            {state.hints.synopsis && <span>{state.hints.synopsis}</span>}
-            {!state.hints.tags.length && !state.hints.synopsis && <span>Guesses so far: {state.guesses}. The mystery row narrows with every miss.</span>}
+            {state.hints.tags.length > 0 && <span>Tags: {state.hints.tags.join(', ')}. </span>}
+            {state.hints.synopsis && <span>{state.hints.synopsis} </span>}
+            <span>{state.blurb}</span>
           </p>
           <AnidleBoard
             ranges={state.ranges}
@@ -98,8 +105,8 @@ export function AnidlePage() {
             coverUrl={state.hints.showCover || done ? `/api/media/session/${state.sessionId}/cover` : null}
           />
           {done && state.answer && (
-            <article className="reveal" data-testid="solved-banner">
-              <img src={state.answer.cover || ''} alt="" />
+            <article className="result-card" data-testid="solved-banner">
+              <RemoteImage src={state.answer.cover} alt="" />
               <div>
                 <h2>{state.solved ? state.answer.title : `The answer was ${state.answer.title}`}</h2>
                 <p>
@@ -107,7 +114,7 @@ export function AnidlePage() {
                 </p>
                 <p>{state.answer.synopsis}</p>
                 <div className="row-actions">
-                  <button type="button" onClick={() => copyText(shareText(state)).then(() => setNote('Copied'))}>
+                  <button type="button" className="outlined" onClick={() => copyText(shareText(state)).then(() => setNote('Copied'))}>
                     Copy result
                   </button>
                   {mode !== 'daily' && (
@@ -120,18 +127,16 @@ export function AnidlePage() {
               </div>
             </article>
           )}
-          <div className="search-dock">
-            <SearchBox kind="anidle" placeholder="English, romaji, or an abbreviation" disabled={done || !state} onPick={(hit) => guess(hit.id)} />
-            {!done && (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => state && api.giveUpAnidle(state.sessionId).then(setState).catch((reason: Error) => setError(reason.message))}
-              >
-                Give up
-              </button>
-            )}
-          </div>
+          <SearchBox kind="anidle" placeholder="Type your answer here" disabled={done || !state} onPick={(hit) => guess(hit.id)} />
+          {!done && (
+            <button
+              type="button"
+              className="outlined give-up"
+              onClick={() => state && api.giveUpAnidle(state.sessionId).then(setState).catch((reason: Error) => setError(reason.message))}
+            >
+              Give up
+            </button>
+          )}
         </>
       )}
     </section>

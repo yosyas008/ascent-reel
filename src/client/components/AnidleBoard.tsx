@@ -1,21 +1,57 @@
-import type { ReactNode } from 'react';
-import type { AnidleRow, KnownFacets, Ranges, Season } from '../../shared/types';
+import type { AnidleRow, KnownFacets, Ranges, Season, SetColumn } from '../../shared/types';
 import { formatSpan, seasonLabel } from '../../shared/anidle';
+import { RemoteImage } from './RemoteImage';
 
-const HEADS = ['Cover', 'Year', 'Season', 'Episodes', 'Score', 'Studios', 'Genres', 'Tags'];
+const HEADS = ['Title', 'Year', 'Season', 'Episodes', 'Score', 'Studios', 'Genres', 'Tags'];
 
-function pills(column: AnidleRow['genres']) {
-  const items = [...column.matched.map((name) => ({ name, hit: true })), ...column.missed.map((name) => ({ name, hit: false }))];
-  if (!items.length) return <em>—</em>;
-  return items.map((item) => (
-    <i key={item.name} className={item.hit ? 'hit' : ''}>
-      {item.name}
-    </i>
-  ));
+function toneOf(status: string): string {
+  if (status === 'exact') return 'exact';
+  if (status === 'partial' || status === 'higher' || status === 'lower') return status;
+  return 'miss';
 }
 
-function Tile({ status, children }: { status: string; children: ReactNode }) {
-  return <div className={`tile ${status}`}>{children}</div>;
+function Stack({ column }: { column: SetColumn }) {
+  const items = [...column.matched.map((name) => ({ name, hit: true })), ...column.missed.map((name) => ({ name, hit: false }))];
+  if (!items.length) return <span className="miss">—</span>;
+  return (
+    <span className={`stack ${toneOf(column.status)}`}>
+      {items.map((item) => (
+        <span key={item.name} className={item.hit ? 'hit' : 'miss'}>
+          {item.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Direction({ dir }: { dir: 'up' | 'down' }) {
+  return (
+    <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={dir === 'up' ? 'M4 16l8-10 8 10z' : 'M4 8l8 10 8-10z'} fill="currentColor" />
+    </svg>
+  );
+}
+
+function Num({
+  status,
+  value,
+  testId,
+}: {
+  status?: string;
+  value: string | number;
+  testId?: string;
+}) {
+  const dir = status === 'higher' ? 'up' : status === 'lower' ? 'down' : null;
+  return (
+    <td className={`num ${status ? toneOf(status) : ''}`} data-testid={testId}>
+      {dir ? <Direction dir={dir} /> : null}
+      <span className="num-value">{value}</span>
+    </td>
+  );
+}
+
+function rowSolved(row: AnidleRow): boolean {
+  return [row.year, row.season, row.episodes, row.score, row.studios, row.genres, row.tags].every((cell) => cell.status === 'exact');
 }
 
 export function AnidleBoard({
@@ -33,55 +69,57 @@ export function AnidleBoard({
 }) {
   return (
     <div className="board-scroll">
-      <div className="board" data-testid="anidle-board">
-        <div className="board-row head">
-          {HEADS.map((head) => (
-            <span key={head}>{head}</span>
+      <table className="anidle-table" data-testid="anidle-board">
+        <thead>
+          <tr>
+            {HEADS.map((head) => (
+              <th key={head} scope="col">
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="summary">
+            <td className="title">
+              <span className="thumb mystery">
+                {coverUrl ? <RemoteImage src={coverUrl} alt="Blurred mystery cover" /> : <span>?</span>}
+              </span>
+              <span>Summary</span>
+            </td>
+            <Num testId="mystery-year" value={ranges ? formatSpan(ranges.year) : '—'} />
+            <td>{seasons.length === 1 ? seasonLabel(seasons[0]) : seasons.map(seasonLabel).join(' · ') || '?'}</td>
+            <Num value={ranges ? formatSpan(ranges.episodes) : '—'} />
+            <Num testId="mystery-score" value={ranges ? formatSpan(ranges.score) : '—'} />
+            <td className={known.studios.length ? 'known-exact' : ''}>{known.studios.join(' · ') || '?'}</td>
+            <td className={known.genres.length ? 'known-exact' : ''}>{known.genres.join(' · ') || '?'}</td>
+            <td className={known.tags.length ? 'known-partial' : ''}>{known.tags.join(' · ') || '?'}</td>
+          </tr>
+          {rows.map((row) => (
+            <tr data-testid="guess-row" key={`${row.id}-${row.title}`}>
+              <td className={`title ${rowSolved(row) ? 'exact' : 'miss'}`}>
+                <span className="thumb">
+                  <RemoteImage src={row.cover} alt="" compact />
+                </span>
+                <span>{row.title}</span>
+              </td>
+              <Num status={row.year.status} value={row.year.value} />
+              <td className={toneOf(row.season.status)}>{seasonLabel(row.season.value)}</td>
+              <Num status={row.episodes.status} value={row.episodes.value} />
+              <Num status={row.score.status} value={row.score.value} />
+              <td>
+                <Stack column={row.studios} />
+              </td>
+              <td>
+                <Stack column={row.genres} />
+              </td>
+              <td>
+                <Stack column={row.tags} />
+              </td>
+            </tr>
           ))}
-        </div>
-        <div className="board-row mystery">
-          <div className="tile mystery cover">
-            {coverUrl ? <img src={coverUrl} alt="Blurred mystery cover" /> : <span>?</span>}
-          </div>
-          <div className="tile mystery" data-testid="mystery-year">
-            {ranges ? formatSpan(ranges.year) : '—'}
-          </div>
-          <div className="tile mystery">{seasons.length === 1 ? seasonLabel(seasons[0]) : seasons.map(seasonLabel).join(' · ') || '?'}</div>
-          <div className="tile mystery">{ranges ? formatSpan(ranges.episodes) : '—'}</div>
-          <div className="tile mystery" data-testid="mystery-score">
-            {ranges ? `Score ${formatSpan(ranges.score)}` : '—'}
-          </div>
-          <div className="tile mystery">{known.studios.join(' · ') || '?'}</div>
-          <div className="tile mystery">{known.genres.join(' · ') || '?'}</div>
-          <div className="tile mystery">{known.tags.join(' · ') || '?'}</div>
-        </div>
-        {rows.map((row) => (
-          <div className="board-row" data-testid="guess-row" key={`${row.id}-${row.title}`}>
-            <div className="tile cover">
-              {row.cover ? <img src={row.cover} alt="" /> : <span>{row.title.slice(0, 1)}</span>}
-            </div>
-            <Tile status={row.year.status}>
-              {row.year.value}
-              {row.year.status === 'higher' && <b>▲</b>}
-              {row.year.status === 'lower' && <b>▼</b>}
-            </Tile>
-            <Tile status={row.season.status}>{seasonLabel(row.season.value)}</Tile>
-            <Tile status={row.episodes.status}>
-              {row.episodes.value}
-              {row.episodes.status === 'higher' && <b>▲</b>}
-              {row.episodes.status === 'lower' && <b>▼</b>}
-            </Tile>
-            <Tile status={row.score.status}>
-              {row.score.value}
-              {row.score.status === 'higher' && <b>▲</b>}
-              {row.score.status === 'lower' && <b>▼</b>}
-            </Tile>
-            <Tile status={row.studios.status}>{pills(row.studios)}</Tile>
-            <Tile status={row.genres.status}>{pills(row.genres)}</Tile>
-            <Tile status={row.tags.status}>{pills(row.tags)}</Tile>
-          </div>
-        ))}
-      </div>
+        </tbody>
+      </table>
     </div>
   );
 }

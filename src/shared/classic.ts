@@ -8,22 +8,24 @@ export interface RevealStep {
   clipSeconds: number;
 }
 
+// One scene still, softly cropped. Blur stays at or under 8px and zoom at or under 1.45
+// so the frame stays recognizable. Extra frames used to pull in cover art and leak the title.
 const SCREEN_EASY: RevealStep[] = [
-  { blur: 14, zoom: 2.2, frames: 1, clipSeconds: 0 },
-  { blur: 8, zoom: 1.7, frames: 2, clipSeconds: 0 },
-  { blur: 4, zoom: 1.35, frames: 2, clipSeconds: 0 },
-  { blur: 1, zoom: 1.12, frames: 3, clipSeconds: 0 },
-  { blur: 0, zoom: 1, frames: 3, clipSeconds: 0 },
-  { blur: 0, zoom: 1, frames: 3, clipSeconds: 0 },
+  { blur: 1, zoom: 1.08, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1.04, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
 ];
 
 const SCREEN_HARD: RevealStep[] = [
-  { blur: 22, zoom: 3, frames: 1, clipSeconds: 0 },
-  { blur: 18, zoom: 2.6, frames: 1, clipSeconds: 0 },
-  { blur: 14, zoom: 2.2, frames: 1, clipSeconds: 0 },
-  { blur: 9, zoom: 1.7, frames: 2, clipSeconds: 0 },
-  { blur: 4, zoom: 1.3, frames: 2, clipSeconds: 0 },
-  { blur: 1, zoom: 1.08, frames: 3, clipSeconds: 0 },
+  { blur: 3, zoom: 1.16, frames: 1, clipSeconds: 0 },
+  { blur: 2, zoom: 1.1, frames: 1, clipSeconds: 0 },
+  { blur: 1, zoom: 1.05, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
+  { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 },
 ];
 
 const AUDIO_CLIP = [3, 5, 8, 12, 18, 30];
@@ -35,12 +37,19 @@ export function revealStep(mode: ClassicMode, variant: ClassicVariant, wrongGues
     const clip = AUDIO_CLIP[Math.max(0, Math.min(AUDIO_CLIP.length - 1, index - delay))];
     return { blur: 0, zoom: 1, frames: 0, clipSeconds: variant === 'hard' && index === 0 ? 2 : clip };
   }
-  const table = variant === 'hard' ? SCREEN_HARD : SCREEN_EASY;
-  const step = table[index];
   if (mode === 'character') {
-    return { ...step, frames: 1, zoom: Math.max(1, step.zoom - 0.2) };
+    return { blur: 0, zoom: 1, frames: 1, clipSeconds: 0 };
   }
-  return step;
+  const table = variant === 'hard' ? SCREEN_HARD : SCREEN_EASY;
+  return table[index];
+}
+
+/** Prefer a banner still. Covers usually print the title, so they are the last resort. */
+export function sceneStill(input: { banner: string | null; cover: string | null; portraits: Array<string | null> }): string[] {
+  if (input.banner) return [input.banner];
+  const portrait = input.portraits.find((url): url is string => Boolean(url));
+  if (portrait) return [portrait];
+  return input.cover ? [input.cover] : [];
 }
 
 export interface ClassicHints {

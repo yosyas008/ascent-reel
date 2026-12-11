@@ -39,7 +39,7 @@ export interface Secret {
 export interface Presentation {
   prompt: string;
   hint: string | null;
-  media: 'frames' | 'portrait' | 'audio' | 'none';
+  media: 'frames' | 'portrait' | 'audio' | 'video' | 'none';
   focusX: number;
   focusY: number;
   category: string | null;

@@ -55,6 +55,7 @@ export interface ClassicState {
   focusX: number;
   focusY: number;
   hasAudio: boolean;
+  mediaKind: 'audio' | 'video' | null;
   hints: {
     year: string | null;
     studio: string | null;

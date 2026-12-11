@@ -31,8 +31,8 @@ export type TierId = (typeof TIERS)[number]['id'];
 
 export const ZONES = [
   { id: 'base', label: 'Base Camp', min: 0, blurb: 'The trailhead is crowded, and that is fine.' },
-  { id: 'sakura', label: 'Sakura Trail', min: 900, blurb: 'Petals on the path. You know more than the poster.' },
-  { id: 'ridge', label: 'Shrine Ridge', min: 1900, blurb: 'The air is thinner. The deep cuts are showing.' },
+  { id: 'sakura', label: 'Sakura Trail', min: 1400, blurb: 'Petals on the path. You know more than the poster.' },
+  { id: 'ridge', label: 'Shrine Ridge', min: 2400, blurb: 'The air is thinner. The deep cuts are showing.' },
   { id: 'summit', label: 'Summit Certified', min: 3400, blurb: '3,400m and up. The shrine keeps your name.' },
   { id: 'celestial', label: 'Celestial Peak', min: 5200, blurb: '5,200m and up. The reel bows.' },
 ] as const;

@@ -91,8 +91,9 @@ describe('krillion rarity scoring', () => {
 
   it('places totals on the ascent zones', () => {
     expect(zoneForMeters(0).label).toBe('Base Camp');
-    expect(zoneForMeters(900).label).toBe('Sakura Trail');
-    expect(zoneForMeters(1900).label).toBe('Shrine Ridge');
+    expect(zoneForMeters(1399).label).toBe('Base Camp');
+    expect(zoneForMeters(1400).label).toBe('Sakura Trail');
+    expect(zoneForMeters(2400).label).toBe('Shrine Ridge');
     expect(zoneForMeters(3400).label).toBe('Summit Certified');
     expect(zoneForMeters(5200).label).toBe('Celestial Peak');
     expect(zoneForMeters(7000).id).toBe('celestial');

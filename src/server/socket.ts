@@ -10,7 +10,7 @@ import {
   narrowRanges,
   narrowSeasons,
 } from '../shared/anidle';
-import { CLASSIC_GUESS_LIMIT, classicHints, revealStep } from '../shared/classic';
+import { CLASSIC_GUESS_LIMIT, classicHints, revealStep, sceneStill } from '../shared/classic';
 import { pickRandomPrompts } from '../shared/daily';
 import { evaluateAnswer, tierForPoints } from '../shared/krillion';
 import {
@@ -161,7 +161,7 @@ export function attachSocket(server: Server, arcade: Arcade): RoomBook {
         },
         ranges: null,
         seasonsLeft: [],
-        view: { blur: 14, zoom: 1.8, frames: 1, clipSeconds: 0, extraHints: [] },
+        view: { blur: 0, zoom: 1, frames: 1, clipSeconds: 0, extraHints: [] },
       };
     }
     const audioMode = mode === 'opening' || mode === 'ending';
@@ -178,11 +178,15 @@ export function attachSocket(server: Server, arcade: Arcade): RoomBook {
       const character = anime.characters.find((item) => item.image) ?? null;
       const secret = secretFromAnime(anime, displayTitle(anime.titles));
       secret.audioUrl = audioUrl;
-      secret.frameUrls = [anime.banner, anime.cover, character?.image].filter((url): url is string => Boolean(url));
+      secret.frameUrls = sceneStill({
+        banner: anime.banner,
+        cover: anime.cover,
+        portraits: [character?.image ?? null],
+      });
       const presentation: Presentation = {
         prompt: audioMode ? `Which anime is this ${mode === 'opening' ? 'opening' : 'ending'}?` : 'Which anime is this frame from?',
         hint: null,
-        media: audioMode ? 'audio' : 'frames',
+        media: audioMode ? (audioUrl && /\.webm(\?|$)/i.test(audioUrl) ? 'video' : 'audio') : 'frames',
         focusX: spot.x,
         focusY: spot.y,
         category: null,

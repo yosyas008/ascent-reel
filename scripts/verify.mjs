@@ -113,7 +113,7 @@ try {
   console.log('shared round', hostPrompt);
   await hostPage.getByTestId('search-input').fill('death note');
   await hostPage.getByTestId('search-option').first().click();
-  await guestPage.getByText('1 guesses').first().waitFor({ timeout: 10000 });
+  await guestPage.getByText('1 guess').first().waitFor({ timeout: 10000 });
   console.log('guest sees host progress');
   await hostPage.screenshot({ path: `${shots}/multiplayer-host.png` });
   await guestPage.screenshot({ path: `${shots}/multiplayer-guest.png` });

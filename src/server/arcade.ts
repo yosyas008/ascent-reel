@@ -11,7 +11,7 @@ import {
   narrowRanges,
   narrowSeasons,
 } from '../shared/anidle';
-import { CLASSIC_GUESS_LIMIT, classicHints, revealStep, type ClassicMode, type ClassicVariant } from '../shared/classic';
+import { CLASSIC_GUESS_LIMIT, classicHints, revealStep, sceneStill, type ClassicMode, type ClassicVariant } from '../shared/classic';
 import { pickDailyPrompts, pickFromPool, pickRandomPrompts } from '../shared/daily';
 import { categoryLabel, evaluateAnswer, rarerAnswers, zoneForMeters, type ScoredAnswer } from '../shared/krillion';
 import { rankSearch } from '../shared/search';
@@ -124,8 +124,16 @@ function slicePool<T>(items: T[], variant: ClassicVariant): T[] {
 }
 
 function framesFor(anime: Anime, character?: Character | null): string[] {
-  const urls = [anime.banner, anime.cover, character?.image ?? anime.characters.find((item) => item.image)?.image];
-  return urls.filter((url): url is string => Boolean(url));
+  return sceneStill({
+    banner: anime.banner,
+    cover: anime.cover,
+    portraits: [character?.image ?? null, ...anime.characters.map((item) => item.image)],
+  });
+}
+
+function mediaKindOf(url: string | null): 'audio' | 'video' | null {
+  if (!url) return null;
+  return /\.webm(\?|$)/i.test(url) ? 'video' : 'audio';
 }
 
 export function createArcade(data: Dataset) {
@@ -175,6 +183,7 @@ export function createArcade(data: Dataset) {
       focusX: session.focusX,
       focusY: session.focusY,
       hasAudio: Boolean(session.audioUrl),
+      mediaKind: mediaKindOf(session.audioUrl),
       hints: {
         year: flags.year && session.anime.year ? String(session.anime.year) : null,
         studio: flags.studio ? session.anime.studios[0] ?? null : null,
@@ -532,7 +541,7 @@ async function buildClassic(data: Dataset, mode: ClassicMode, variant: ClassicVa
       frameUrls: [ref.character.image || ref.anime.cover || ''].filter(Boolean),
       audioUrl: null,
       focusX: 50,
-      focusY: 30 + Math.random() * 40,
+      focusY: 18,
       wrong: 0,
       solved: false,
       failed: false,
@@ -547,7 +556,9 @@ async function buildClassic(data: Dataset, mode: ClassicMode, variant: ClassicVa
     const pool = visual.length ? visual : data.screens;
     const anime = variant === 'daily' ? pickFromPool(pool, `screenshot:${date}`) : pool[Math.floor(Math.random() * pool.length)];
     const character = anime.characters.find((item) => item.image) ?? null;
-    return baseClassic(mode, variant, anime, null, framesFor(anime, character), null);
+    const frames = framesFor(anime, character);
+    const coverOnly = frames.length === 1 && frames[0] === anime.cover;
+    return baseClassic(mode, variant, anime, null, frames, null, coverOnly);
   }
 
   const kind = mode === 'opening' ? 'opening' : 'ending';
@@ -572,6 +583,7 @@ function baseClassic(
   character: Character | null,
   frameUrls: string[],
   audioUrl: string | null,
+  coverOnly = false,
 ): ClassicSession {
   return {
     kind: 'classic',
@@ -582,8 +594,9 @@ function baseClassic(
     character,
     frameUrls,
     audioUrl,
-    focusX: 20 + Math.random() * 60,
-    focusY: 20 + Math.random() * 60,
+    // Banners carry logos toward the left edge. Covers print the title along the bottom.
+    focusX: coverOnly ? 50 : 48 + Math.random() * 12,
+    focusY: coverOnly ? 22 : 40 + Math.random() * 16,
     wrong: 0,
     solved: false,
     failed: false,

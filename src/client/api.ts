@@ -13,7 +13,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<HealthState>('/api/health'),
   search: (q: string, kind: 'anime' | 'anidle' | 'character') =>
-    request<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}&kind=${kind}&limit=8`).then((body) => body.hits),
+    request<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}&kind=${kind}&limit=5`).then((body) => body.hits),
   startAnidle: (mode: string) => request<AnidleState>('/api/anidle/start', { method: 'POST', body: JSON.stringify({ mode }) }),
   guessAnidle: (sessionId: string, animeId: number) =>
     request<AnidleState>('/api/anidle/guess', { method: 'POST', body: JSON.stringify({ sessionId, animeId }) }),

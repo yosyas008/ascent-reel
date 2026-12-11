@@ -29,21 +29,70 @@ function asyncRoute(handler: (req: Request, res: Response) => Promise<void>) {
   };
 }
 
-async function sendRemote(url: string, res: Response): Promise<void> {
-  const upstream = await fetch(url, { headers: { 'user-agent': UA, accept: '*/*' } });
-  if (!upstream.ok || !upstream.body) {
-    res.status(404).end();
-    return;
-  }
-  res.setHeader('content-type', upstream.headers.get('content-type') || 'application/octet-stream');
-  res.setHeader('cache-control', 'private, max-age=86400');
-  Readable.fromWeb(upstream.body as WebStream).pipe(res);
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function placeholder(_res: Response): void {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3a2048"/><stop offset="1" stop-color="#10242a"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="400" cy="210" r="54" fill="none" stroke="#f0c27a" stroke-width="8"/><path d="M250 360h300" stroke="#3ee0c5" stroke-width="6"/></svg>`;
-  _res.setHeader('content-type', 'image/svg+xml');
-  _res.send(svg);
+function guessType(url: string): string {
+  const clean = url.split('?')[0].toLowerCase();
+  if (clean.endsWith('.ogg')) return 'audio/ogg';
+  if (clean.endsWith('.webm')) return 'video/webm';
+  if (clean.endsWith('.mp3')) return 'audio/mpeg';
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.gif')) return 'image/gif';
+  return 'image/jpeg';
+}
+
+function mediaError(res: Response, status: number, message: string): void {
+  res.status(status);
+  res.setHeader('X-Media-Error', message);
+  res.setHeader('cache-control', 'no-store');
+  res.end();
+}
+
+async function fetchUpstream(url: string, headers: Record<string, string>): Promise<globalThis.Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const upstream = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+      if ((upstream.status === 503 || upstream.status === 429 || upstream.status === 502) && attempt < 2) {
+        await upstream.body?.cancel().catch(() => undefined);
+        await wait(250 * (attempt + 1));
+        continue;
+      }
+      return upstream;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await wait(250 * (attempt + 1));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('upstream failed');
+}
+
+async function sendRemote(url: string, req: Request, res: Response): Promise<void> {
+  const headers: Record<string, string> = { 'user-agent': UA, accept: '*/*' };
+  if (req.headers.range) headers.range = req.headers.range;
+  const upstream = await fetchUpstream(url, headers);
+  if ((upstream.status < 200 || upstream.status >= 300) || !upstream.body) {
+    await upstream.body?.cancel().catch(() => undefined);
+    mediaError(res, 502, `upstream ${upstream.status || 'empty'}`);
+    return;
+  }
+  res.status(upstream.status);
+  res.setHeader('content-type', upstream.headers.get('content-type') || guessType(url));
+  const length = upstream.headers.get('content-length');
+  if (length) res.setHeader('content-length', length);
+  const contentRange = upstream.headers.get('content-range');
+  if (contentRange) res.setHeader('content-range', contentRange);
+  res.setHeader('accept-ranges', upstream.headers.get('accept-ranges') || 'bytes');
+  res.setHeader('cache-control', 'private, max-age=86400');
+  const stream = Readable.fromWeb(upstream.body as WebStream);
+  stream.on('error', () => {
+    if (!res.writableEnded) res.destroy();
+  });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 async function main(): Promise<void> {
@@ -155,26 +204,26 @@ async function main(): Promise<void> {
   app.get('/api/media/session/:id/cover', async (req, res) => {
     const media = arcade.sessionMedia(req.params.id);
     if (!media?.cover || !media.coverOpen) {
-      placeholder(res);
+      mediaError(res, 404, 'cover closed');
       return;
     }
     try {
-      await sendRemote(media.cover, res);
+      await sendRemote(media.cover, req, res);
     } catch {
-      placeholder(res);
+      mediaError(res, 502, 'cover failed');
     }
   });
   app.get('/api/media/session/:id/frame/:index', async (req, res) => {
     const media = arcade.sessionMedia(req.params.id);
     const url = media?.frames[Number(req.params.index)];
     if (!url) {
-      placeholder(res);
+      mediaError(res, 404, 'frame missing');
       return;
     }
     try {
-      await sendRemote(url, res);
+      await sendRemote(url, req, res);
     } catch {
-      placeholder(res);
+      mediaError(res, 502, 'frame failed');
     }
   });
   app.get('/api/media/session/:id/audio', async (req, res) => {
@@ -184,7 +233,7 @@ async function main(): Promise<void> {
       return;
     }
     try {
-      await sendRemote(media.audio, res);
+      await sendRemote(media.audio, req, res);
     } catch {
       res.status(502).json({ error: 'Theme audio did not load' });
     }
@@ -194,13 +243,13 @@ async function main(): Promise<void> {
     const media = book.mediaOf(req.params.code.toUpperCase());
     const url = media?.secret?.frameUrls[Number(req.params.index)];
     if (!media || media.phase === 'lobby' || !url) {
-      placeholder(res);
+      mediaError(res, 404, 'frame missing');
       return;
     }
     try {
-      await sendRemote(url, res);
+      await sendRemote(url, req, res);
     } catch {
-      placeholder(res);
+      mediaError(res, 502, 'frame failed');
     }
   });
   app.get('/api/media/room/:code/audio', async (req, res) => {
@@ -211,7 +260,7 @@ async function main(): Promise<void> {
       return;
     }
     try {
-      await sendRemote(url, res);
+      await sendRemote(url, req, res);
     } catch {
       res.status(502).json({ error: 'Theme audio did not load' });
     }
@@ -221,18 +270,18 @@ async function main(): Promise<void> {
     const media = book.mediaOf(code);
     const pid = String(req.query.pid || '');
     if (!media?.secret?.coverUrl || !pid) {
-      placeholder(res);
+      mediaError(res, 404, 'cover closed');
       return;
     }
     try {
       const view = book.project(code, pid);
       if (!view.you.showCover && view.phase === 'playing') {
-        placeholder(res);
+        mediaError(res, 404, 'cover closed');
         return;
       }
-      await sendRemote(media.secret.coverUrl, res);
+      await sendRemote(media.secret.coverUrl, req, res);
     } catch {
-      placeholder(res);
+      mediaError(res, 502, 'cover failed');
     }
   });
 

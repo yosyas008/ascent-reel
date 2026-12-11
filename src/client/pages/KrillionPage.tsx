@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KrillionState } from '../../shared/api';
+import { Link } from 'react-router-dom';
+import type { KrillionScore, KrillionState } from '../../shared/api';
 import { CATEGORIES, TIERS, ZONES } from '../../shared/krillion';
 import { utcDate } from '../../shared/text';
 import { api, copyText } from '../api';
 import { recordDaily } from '../stats';
+
+const TIER_COLOR: Record<string, string> = {
+  mainstream: '#d7e1f2',
+  seasonal: '#7deaff',
+  veteran: '#ffb35c',
+  sakuga: '#ff7bac',
+  shrine: '#bfa7ff',
+  celestial: '#ffe08a',
+};
+
+const RULER_MAX = 7000;
+const CLOCK = 30;
+const RULER_TICKS = [0, 1000, 1400, 2000, 2400, 3000, 3400, 4000, 5000, 5200, 6000, 7000];
 
 function useSeconds(deadline: number | null): number | null {
   const [now, setNow] = useState(Date.now());
@@ -17,21 +31,78 @@ function useSeconds(deadline: number | null): number | null {
 }
 
 export function KrillionPage() {
-  const [setup, setSetup] = useState({ mode: 'daily', category: 'shonen', untimed: false });
+  const [setup, setSetup] = useState({ mode: 'daily' as 'daily' | 'unlimited' | 'category', category: 'shonen', untimed: false });
   const [state, setState] = useState<KrillionState | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
+  const [echo, setEcho] = useState('');
+  const [landed, setLanded] = useState<KrillionScore | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
   const seconds = useSeconds(state?.deadline ?? null);
   const autoLocked = useRef('');
+  const landedKey = useRef('');
+  const locking = useRef(false);
+  const lockTimer = useRef<number | null>(null);
+  const sessionRef = useRef<string | null>(null);
+  const overRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  sessionRef.current = state?.sessionId ?? null;
+  overRef.current = Boolean(state?.over);
 
   useEffect(() => {
-    if (seconds === null || seconds > 0 || !state || state.over) return;
+    return () => {
+      if (lockTimer.current) window.clearTimeout(lockTimer.current);
+    };
+  }, []);
+
+  async function advance() {
+    const id = sessionRef.current;
+    if (!id || overRef.current || locking.current) return;
+    if (lockTimer.current) {
+      window.clearTimeout(lockTimer.current);
+      lockTimer.current = null;
+    }
+    locking.current = true;
+    try {
+      const next = await api.lockKrillion(id);
+      overRef.current = next.over;
+      setLanded(null);
+      setTimedOut(false);
+      setEcho('');
+      setText('');
+      setState(next);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not continue');
+    } finally {
+      locking.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (seconds === null || seconds > 0 || !state || state.over || landed) return;
     const key = `${state.sessionId}:${state.index}`;
     if (autoLocked.current === key) return;
     autoLocked.current = key;
-    api.lockKrillion(state.sessionId).then(setState).catch((reason: Error) => setError(reason.message));
-  }, [seconds, state]);
+    setTimedOut(true);
+    lockTimer.current = window.setTimeout(() => {
+      setTimedOut(false);
+      void advance();
+    }, 900);
+  }, [seconds, state, landed]);
+
+  useEffect(() => {
+    if (!state?.last?.matched || !state.last.answer || state.over) return;
+    const key = `${state.sessionId}:${state.tick}`;
+    if (landedKey.current === key) return;
+    landedKey.current = key;
+    setLanded(state.last.answer);
+    setEcho('');
+    if (lockTimer.current) window.clearTimeout(lockTimer.current);
+    lockTimer.current = window.setTimeout(() => {
+      void advance();
+    }, 1600);
+  }, [state]);
 
   useEffect(() => {
     if (state?.mode === 'daily' && state.over) recordDaily('krillion', state.totalMeters > 0, state.totalMeters, utcDate());
@@ -44,8 +115,17 @@ export function KrillionPage() {
     return () => window.clearTimeout(id);
   }, [state?.tick]);
 
+  useEffect(() => {
+    if (!landed && !state?.over) inputRef.current?.focus();
+  }, [state?.index, landed, state?.over]);
+
   async function start() {
     setError('');
+    setEcho('');
+    setLanded(null);
+    setTimedOut(false);
+    autoLocked.current = '';
+    landedKey.current = '';
     try {
       setState(await api.startKrillion(setup));
       setText('');
@@ -55,193 +135,252 @@ export function KrillionPage() {
   }
 
   async function submit(value = text) {
-    if (!state || state.over) return;
+    if (!state || state.over || landed) return;
+    const guess = value.trim();
+    if (!guess) return;
     try {
-      const next = await api.submitKrillion(state.sessionId, value);
+      const next = await api.submitKrillion(state.sessionId, guess);
       setState(next);
-      if (next.last?.matched) setText('');
+      setError('');
+      if (!next.last?.matched) {
+        setEcho(guess);
+        inputRef.current?.focus();
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Submit failed');
     }
   }
 
-  const zone = state ? ZONES.find((item) => item.id === state.zone.id) : ZONES[0];
-  const climb = state ? Math.min(100, (state.totalMeters / 7000) * 100) : 0;
+  const zone = state ? ZONES.find((item) => item.id === state.zone.id) ?? ZONES[0] : ZONES[0];
+  const meters = state?.totalMeters ?? 0;
+  const hot = seconds !== null && seconds <= 8;
+  const fuse = seconds === null ? 100 : Math.max(0, Math.min(100, (seconds / CLOCK) * 100));
+  const score = Math.round(meters / 10);
+  const tier = landed ? TIERS.find((item) => item.id === landed.tier) : null;
+  const tierColor = landed ? TIER_COLOR[landed.tier] || '#ffd166' : '#3d4f6e';
 
   return (
-    <section>
-      <div className="page-head">
-        <div>
-          <p className="kicker">Krillion</p>
-          <h1>Rare-answer ascent</h1>
-          <p className="lede">A mainstream pick barely leaves base camp. The answer almost nobody says is the one that climbs.</p>
-        </div>
-      </div>
-      {!state && (
-        <div className="setup">
-          <div className="segmented">
-            {(['daily', 'unlimited', 'category'] as const).map((mode) => (
-              <button key={mode} type="button" className={setup.mode === mode ? 'on' : ''} onClick={() => setSetup({ ...setup, mode })}>
-                {mode === 'daily' ? 'Daily ascent' : mode === 'unlimited' ? 'Unlimited' : 'Category'}
-              </button>
-            ))}
+    <section className="ds-root" data-phase={state?.over ? 'results' : landed || timedOut ? 'feedback' : state ? 'answering' : 'intro'}>
+      <div className="ds-sea" aria-hidden="true">
+        <div className="ds-waterline" />
+        {!state && (
+          <div className="ds-boat">
+            <i />
           </div>
-          {setup.mode === 'category' && (
-            <div className="chips">
-              {CATEGORIES.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  className={setup.category === category.id ? 'on' : ''}
-                  onClick={() => setSetup({ ...setup, category: category.id })}
-                >
-                  {category.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <label className="check">
-            <input
-              data-testid="untimed-toggle"
-              type="checkbox"
-              checked={setup.untimed}
-              onChange={(event) => setSetup({ ...setup, untimed: event.target.checked })}
-            />
-            Take your time
-          </label>
-          <button type="button" className="solid" onClick={start}>
-            Start the climb
-          </button>
-        </div>
-      )}
-      {error && <p className="warn">{error}</p>}
+        )}
+      </div>
+      <div className="ds-scan" aria-hidden="true" />
+      <Link className="ds-menu" to="/">
+        Menu
+      </Link>
+      <div className="ds-ruler" aria-hidden="true">
+        {RULER_TICKS.map((tick) => (
+          <span key={tick} className="ds-tick" style={{ bottom: `${(tick / RULER_MAX) * 100}%` }}>
+            {tick === 0 ? '0m' : `${tick.toLocaleString()}m`}
+          </span>
+        ))}
+        <span
+          className="ds-you"
+          style={{ bottom: `${4 + (Math.min(RULER_MAX, meters) / RULER_MAX) * 92}%` }}
+        >
+          YOU
+        </span>
+      </div>
       {state && (
-        <div className="krillion">
-          <aside className="meter">
-            <div className="mountain" aria-hidden="true">
-              <div style={{ height: `${climb}%` }} />
+        <header className="ds-hud">
+          <div className="ds-pod">
+            <span className="label">Altitude</span>
+            <strong className="ds-depth-num" data-testid="krillion-meters">
+              {meters.toLocaleString()}m
+            </strong>
+            <span className="zone">{zone.label}</span>
+          </div>
+          <div className="ds-progress">
+            <div className="ds-dots" aria-label="Prompts">
+              {Array.from({ length: state.total }, (_, index) => {
+                const cls = index < state.index ? 'done' : index === state.index && !state.over ? 'cur' : '';
+                return <i key={index} className={cls} />;
+              })}
             </div>
-            <p data-testid="krillion-meters">
-              <strong>{state.totalMeters.toLocaleString()}m</strong>
-              <span>{zone?.label}</span>
+            <p className="ds-prompt-count">
+              Prompt {Math.min(state.index + 1, state.total)} of {state.total}
             </p>
-            <ol>
-              {ZONES.map((item) => (
-                <li key={item.id} className={state.totalMeters >= item.min ? 'on' : ''}>
-                  {item.label}
-                  <small>{item.min.toLocaleString()}m</small>
-                </li>
-              ))}
-            </ol>
-          </aside>
-          <div>
-            {!state.over && state.prompt && (
-              <form
-                className={shake ? 'prompt-card shake' : 'prompt-card'}
-                data-testid="shake"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void submit();
-                }}
-              >
-                <p className="kicker">
-                  Prompt {Math.min(state.index + 1, state.total)} / {state.total} · {state.prompt.categoryLabel}
-                </p>
-                <h2 data-testid="krillion-prompt">{state.prompt.prompt}</h2>
-                <details>
-                  <summary>Non-spoiler hint</summary>
-                  <p>{state.prompt.hint}</p>
-                </details>
-                <div className="answer-row">
-                  <input
-                    data-testid="krillion-input"
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                    placeholder="English, romaji, or a near miss"
-                    autoFocus
-                  />
-                  <button data-testid="krillion-submit" className="solid" type="submit">
-                    Climb
-                  </button>
-                </div>
-                {state.deadline && (
-                  <p className="timer" data-testid="krillion-timer">
-                    {Math.ceil(seconds ?? 0)}s left · wrong answers stay in the clock
-                  </p>
-                )}
-                {state.best && (
-                  <p className="best">
-                    Locked candidate: {state.best.name} · {state.best.tierLabel} · +{state.best.meters}m
-                  </p>
-                )}
-                {state.last?.suggestions && state.last.suggestions.length > 0 && !state.last.matched && (
-                  <div className="suggestions">
-                    Did you mean
-                    {state.last.suggestions.map((name) => (
-                      <button key={name} type="button" data-testid="suggestion" onClick={() => submit(name)}>
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button type="button" className="ghost" onClick={() => api.lockKrillion(state.sessionId).then(setState)}>
-                  Lock in and continue
+          </div>
+          <div className="ds-pod score">
+            <span className="label">Score</span>
+            <strong className="ds-score-num">{score}</strong>
+          </div>
+        </header>
+      )}
+      <div className="ds-stage">
+        {!state && (
+          <div className="ds-intro">
+            <h1 className="ds-title">Krillion</h1>
+            <p className="ds-tagline">The daily ascent</p>
+            <p className="ds-subline">7 prompts · 30 seconds each · rarer answers climb higher</p>
+            <div className="ds-modes">
+              {(['daily', 'unlimited', 'category'] as const).map((mode) => (
+                <button key={mode} type="button" className={setup.mode === mode ? 'on' : ''} onClick={() => setSetup({ ...setup, mode })}>
+                  {mode === 'daily' ? 'Daily ascent' : mode === 'unlimited' ? 'Unlimited' : 'Category'}
                 </button>
-              </form>
-            )}
-            {state.results.length > 0 && (
-              <ul className="results">
-                {state.results.map((result, index) => (
-                  <li key={`${result.prompt}-${index}`}>
-                    <div>
-                      <strong>{result.name || 'No answer'}</strong>
-                      <span>
-                        {result.meters}m {result.tierLabel ? `· ${result.tierLabel}` : ''}
-                      </span>
-                    </div>
-                    <p>{result.prompt}</p>
-                    {result.rarer.length > 0 && <small>Rarer paths: {result.rarer.map((item) => item.name).join(', ')}</small>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {state.over && (
-              <article className="reveal" data-testid="solved-banner">
-                <div>
-                  <h2>
-                    {state.zone.label} · {state.totalMeters.toLocaleString()}m
-                  </h2>
-                  <p>{state.zone.blurb}</p>
+              ))}
+            </div>
+            {setup.mode === 'category' && (
+              <div className="ds-modes wrap">
+                {CATEGORIES.map((category) => (
                   <button
+                    key={category.id}
                     type="button"
-                    onClick={() =>
-                      copyText(
-                        `Ascent Reel · Krillion ${state.mode}\n${state.totalMeters}m · ${state.zone.label}\n${state.results
-                          .map((result) => result.tierLabel || '—')
-                          .join(', ')}`,
-                      )
-                    }
+                    className={setup.category === category.id ? 'on' : ''}
+                    onClick={() => setSetup({ ...setup, category: category.id })}
                   >
-                    Copy result
+                    {category.label}
                   </button>
-                  <button type="button" className="solid" onClick={() => setState(null)}>
-                    Climb again
-                  </button>
-                </div>
-              </article>
+                ))}
+              </div>
             )}
+            <label className="ds-check">
+              <input
+                data-testid="untimed-toggle"
+                type="checkbox"
+                checked={setup.untimed}
+                onChange={(event) => setSetup({ ...setup, untimed: event.target.checked })}
+              />
+              Take your time
+            </label>
+            <button type="button" className="ds-begin-btn" onClick={start}>
+              Start the climb
+            </button>
             <ul className="tiers" data-testid="tier-legend">
-              {TIERS.map((tier) => (
-                <li key={tier.id}>
-                  <strong>{tier.label}</strong>
+              {TIERS.map((item) => (
+                <li key={item.id} style={{ color: TIER_COLOR[item.id] }}>
+                  <strong>{item.label}</strong>
                   <span>
-                    {tier.min * 10}–{tier.max * 10}m
+                    {item.min * 10}–{item.max * 10}m
                   </span>
                 </li>
               ))}
             </ul>
           </div>
-        </div>
+        )}
+        {error && <p className="warn ds-warn">{error}</p>}
+        {state && !state.over && (landed || timedOut) && (
+          <div className="ds-landed" style={{ ['--tc' as string]: tierColor }}>
+            <p className="tname">{landed ? landed.tierLabel : 'Nothing landed'}</p>
+            {landed && <p className="tans">“{landed.name}”</p>}
+            <p className="tpts">
+              <span>+{landed?.points ?? 0} PTS</span> · climb {landed?.meters ?? 0}m
+            </p>
+            <p className="tsub">{tier?.blurb || 'The clock ran out before an answer caught.'}</p>
+            <button type="button" className="ds-next-btn" onClick={() => void advance()}>
+              Ascend
+            </button>
+          </div>
+        )}
+        {state && !state.over && state.prompt && !landed && !timedOut && (
+          <form
+            className={shake ? 'ds-card shake' : 'ds-card'}
+            data-testid="shake"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <p className="rnd">
+              Prompt {Math.min(state.index + 1, state.total)} of {state.total} · {state.prompt.categoryLabel}
+            </p>
+            <h2 className="prompt" data-testid="krillion-prompt">
+              {state.prompt.prompt}
+            </h2>
+            <p className="hint">▼ rarer answers climb higher ▼</p>
+            <details>
+              <summary>Spoiler-free hint</summary>
+              <p>{state.prompt.hint}</p>
+            </details>
+          </form>
+        )}
+        {state?.over && (
+          <article className="ds-results" data-testid="solved-banner">
+            <h2>
+              {state.zone.label} · {state.totalMeters.toLocaleString()}m
+            </h2>
+            <p>{state.zone.blurb}</p>
+            <ul className="results">
+              {state.results.map((result, index) => (
+                <li key={`${result.prompt}-${index}`}>
+                  <strong>{result.name || 'No answer'}</strong>
+                  <span>
+                    {result.meters}m {result.tierLabel ? `· ${result.tierLabel}` : ''}
+                  </span>
+                  <p>{result.prompt}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="ds-modes">
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(
+                    `Ascent Reel · Krillion ${state.mode}\n${state.totalMeters}m · ${state.zone.label}\n${state.results
+                      .map((result) => result.tierLabel || '—')
+                      .join(', ')}`,
+                  )
+                }
+              >
+                Copy result
+              </button>
+              <button type="button" className="ds-begin-btn" onClick={() => setState(null)}>
+                Climb again
+              </button>
+            </div>
+          </article>
+        )}
+      </div>
+      {state && !state.over && !landed && !timedOut && (
+        <form
+          className="ds-dock"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          {echo && (
+            <p className="ds-echo" data-testid="krillion-echo">
+              “{echo}”: no echo. try again
+            </p>
+          )}
+          {state.last?.suggestions && state.last.suggestions.length > 0 && !state.last.matched && (
+            <div className="suggestions">
+              {state.last.suggestions.map((name) => (
+                <button key={name} type="button" data-testid="suggestion" onClick={() => void submit(name)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={`ds-dock-inner ${hot ? 'hot' : ''}`}>
+            <div className={`ds-sonar ${hot ? 'hot' : ''}`} data-testid="krillion-timer">
+              <span className="ds-time-digits">{state.deadline ? Math.ceil(seconds ?? 0) : '∞'}</span>
+            </div>
+            <div className="ds-input-wrap">
+              <input
+                ref={inputRef}
+                data-testid="krillion-input"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder="type one answer…"
+                autoFocus
+                autoComplete="off"
+              />
+              <span className="ds-fuse" aria-hidden="true">
+                <span className="ds-fuse-fill" style={{ transform: `scaleX(${fuse / 100})` }} />
+              </span>
+            </div>
+            <button data-testid="krillion-submit" className="ds-dive-btn" type="submit">
+              Climb
+            </button>
+          </div>
+        </form>
       )}
     </section>
   );

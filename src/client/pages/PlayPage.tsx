@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CATEGORIES } from '../../shared/krillion';
 import type { PublicState, RoomSettings } from '../../shared/multiplayer';
 import { AnidleBoard } from '../components/AnidleBoard';
+import { RemoteImage } from '../components/RemoteImage';
 import { SearchBox } from '../components/SearchBox';
-import { connectRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
+import { holdRoom, recallRoom, rememberRoom, resetRoom, roomState, sendRoom, subscribeRoom } from '../room';
 
 const MODES: { id: RoomSettings['mode']; label: string }[] = [
   { id: 'anidle-easy', label: 'Anidle Easy' },
@@ -30,20 +31,35 @@ export function PlayPage() {
   const [joinCode, setJoinCode] = useState(pathCode);
   const [error, setError] = useState('');
   const [text, setText] = useState('');
+  const [echo, setEcho] = useState('');
   const joined = useRef(false);
-  const media = useRef<HTMLVideoElement>(null);
+  const media = useRef<HTMLMediaElement>(null);
+  const nameRef = useRef(name);
+  const lockedNonce = useRef(-1);
+  nameRef.current = name;
 
   useEffect(() => {
-    connectRoom();
-    return subscribeRoom((message) => {
+    const release = holdRoom();
+    const unsubscribe = subscribeRoom((message) => {
       if (message.type === 'state' && message.state) {
         setState(message.state);
         setError('');
-        rememberRoom(message.state.code, message.state.youId, recallRoom()?.name || name);
+        rememberRoom(message.state.code, message.state.youId, recallRoom()?.name || nameRef.current);
         if (!location.pathname.toUpperCase().endsWith(message.state.code)) navigate(`/play/${message.state.code}`, { replace: true });
+        if (message.state.settings.mode === 'krillion' && message.state.you.feedback === 'match' && message.state.phase === 'playing') {
+          const nonce = message.state.you.feedbackNonce;
+          if (lockedNonce.current !== nonce) {
+            lockedNonce.current = nonce;
+            window.setTimeout(() => sendRoom({ type: 'lock' }), 900);
+          }
+        }
       } else if (message.type === 'error' && message.message) setError(message.message);
     });
-  }, [location.pathname, name, navigate]);
+    return () => {
+      unsubscribe();
+      release();
+    };
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     if (!pathCode || joined.current || roomState()?.code === pathCode) return;
@@ -68,7 +84,6 @@ export function PlayPage() {
   function create() {
     setError('');
     resetRoom();
-    connectRoom();
     joined.current = true;
     sendRoom({ type: 'create', name: name || 'Guest' });
   }
@@ -76,7 +91,6 @@ export function PlayPage() {
   function join() {
     setError('');
     resetRoom();
-    connectRoom();
     joined.current = true;
     sendRoom({ type: 'join', code: joinCode, name: name || 'Guest' });
   }
@@ -212,7 +226,7 @@ export function PlayPage() {
                   {krillion ? 'm' : ''}
                 </strong>
                 <small>
-                  {player.solved ? 'solved' : `${player.guesses} guesses`}
+                  {player.solved ? 'solved' : `${player.guesses} ${player.guesses === 1 ? 'guess' : 'guesses'}`}
                   {state.phase !== 'lobby' && player.elevation ? ` · ${player.elevation}m` : ''}
                 </small>
               </li>
@@ -255,16 +269,18 @@ export function PlayPage() {
               }}
             >
               {Array.from({ length: Math.max(1, state.you.view.frames) }, (_, index) => (
-                <img key={index} alt="" src={`/api/media/room/${state.code}/frame/${index}`} style={{ objectPosition: `${state.focusX}% ${state.focusY}%` }} />
+                <RemoteImage key={index} alt="" src={`/api/media/room/${state.code}/frame/${index}`} style={{ objectPosition: `${state.focusX}% ${state.focusY}%` }} />
               ))}
             </div>
           )}
           {playing && audio && (
-            <div className="audio-only">
-              <video key={`${state.code}-${state.roundIndex}`} ref={media} src={`/api/media/room/${state.code}/audio`} playsInline />
-              <button type="button" className="solid" onClick={() => void media.current?.play()}>
-                Play {state.you.view.clipSeconds}s clip
-              </button>
+            <div className="theme-player" data-testid="classic-audio">
+              <p className="player-label">{state.media === 'video' ? `Video clip · ${state.you.view.clipSeconds}s` : `Audio only · ${state.you.view.clipSeconds}s`}</p>
+              {state.media === 'video' ? (
+                <video key={`${state.code}-${state.roundIndex}`} ref={media as RefObject<HTMLVideoElement>} src={`/api/media/room/${state.code}/audio`} controls playsInline preload="metadata" />
+              ) : (
+                <audio key={`${state.code}-${state.roundIndex}`} ref={media as RefObject<HTMLAudioElement>} src={`/api/media/room/${state.code}/audio`} controls preload="metadata" />
+              )}
             </div>
           )}
           {playing && state.you.view.extraHints.length > 0 && <p className="hint-note">{state.you.view.extraHints.join(' · ')}</p>}
@@ -272,20 +288,28 @@ export function PlayPage() {
           {playing && state.you.synopsis && <p className="hint-note">{state.you.synopsis}</p>}
           {playing && krillion && (
             <form
-              className={state.you.feedback === 'miss' ? 'prompt-card shake' : 'prompt-card'}
+              className={state.you.feedback === 'miss' || state.you.feedback === 'suggest' ? 'prompt-card shake' : 'prompt-card'}
               onSubmit={(event) => {
                 event.preventDefault();
-                sendRoom({ type: 'guess', text });
+                const guess = text.trim();
+                if (!guess) return;
+                setEcho(guess);
+                sendRoom({ type: 'guess', text: guess });
                 setText('');
               }}
             >
-              <input data-testid="krillion-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="Your rare answer" />
+              <input data-testid="krillion-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="type one answer…" />
               <button className="solid" type="submit">
-                Submit
+                Climb
               </button>
-              {state.you.krillionName && (
+              {(state.you.feedback === 'miss' || state.you.feedback === 'suggest' || state.you.feedback === 'weaker' || state.you.feedback === 'duplicate') && echo && (
+                <p className="ds-echo" data-testid="krillion-echo">
+                  “{echo}”: no echo. try again
+                </p>
+              )}
+              {state.you.feedback === 'match' && state.you.krillionName && (
                 <p className="best">
-                  {state.you.krillionName} · {state.you.krillionMeters}m
+                  {state.you.krillionName} · {state.you.krillionMeters}m · scored
                 </p>
               )}
               {state.you.suggestions.length > 0 && (
@@ -297,9 +321,6 @@ export function PlayPage() {
                   ))}
                 </div>
               )}
-              <button type="button" onClick={() => sendRoom({ type: 'lock' })}>
-                Lock in
-              </button>
             </form>
           )}
           {playing && !krillion && !you?.solved && (

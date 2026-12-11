@@ -55,6 +55,10 @@ function candidates(anime: Anime): string[] {
   return [...new Set(slugs.filter((slug) => slug.length >= 3))].slice(0, 4);
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function probe(slug: string, suffix: 'OP1' | 'ED1'): Promise<ThemeTrack | null> {
   const targets: [string, ThemeTrack['kind']][] = [
     [`https://a.animethemes.moe/${slug}-${suffix}.ogg`, 'audio'],
@@ -62,19 +66,32 @@ async function probe(slug: string, suffix: 'OP1' | 'ED1'): Promise<ThemeTrack | 
   ];
   for (const [url, kind] of targets) {
     if (misses.has(url)) continue;
-    try {
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: { 'user-agent': UA, range: 'bytes=0-16' },
-        signal: AbortSignal.timeout(5000),
-      });
-      const type = res.headers.get('content-type') || '';
-      if ((res.status === 200 || res.status === 206) && (type.includes('audio') || type.includes('video') || type.includes('ogg'))) {
-        return { url, kind };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { 'user-agent': UA, range: 'bytes=0-16' },
+          signal: AbortSignal.timeout(5000),
+        });
+        const type = res.headers.get('content-type') || '';
+        if ((res.status === 200 || res.status === 206) && (type.includes('audio') || type.includes('video') || type.includes('ogg'))) {
+          return { url, kind };
+        }
+        if ((res.status === 503 || res.status === 429) && attempt < 2) {
+          await res.body?.cancel().catch(() => undefined);
+          await wait(250 * (attempt + 1));
+          continue;
+        }
+        await res.body?.cancel().catch(() => undefined);
+        if (res.status !== 503 && res.status !== 429) misses.add(url);
+        break;
+      } catch {
+        if (attempt < 2) {
+          await wait(250 * (attempt + 1));
+          continue;
+        }
+        misses.add(url);
       }
-      misses.add(url);
-    } catch {
-      misses.add(url);
     }
   }
   return null;
